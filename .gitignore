@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Example output
+examples/output/
+
+# Foundry/Solidity
+out/
+cache/
+broadcast/
+*.lock
+# Note: lib/ dependencies managed via git submodules are tracked
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# Environment
+.env
+.env.local

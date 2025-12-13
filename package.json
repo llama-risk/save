@@ -1,0 +1,41 @@
+{
+  "name": "@gpor/core",
+  "version": "0.1.0",
+  "description": "General Proof of Reserves - Core library for attestation generation and verification",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "example": "tsx examples/basic-attestation.ts",
+    "clean": "rm -rf dist"
+  },
+  "keywords": [
+    "proof-of-reserves",
+    "attestation",
+    "cryptography",
+    "blockchain"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@noble/curves": "^1.7.0",
+    "@noble/hashes": "^1.6.1",
+    "ethers": "^6.10.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
+

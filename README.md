@@ -6,10 +6,13 @@ A TypeScript library for creating cryptographically signed attestations with ver
 
 GPOR enables organizations to create transparent, verifiable proof-of-reserves attestations. It supports:
 
-- **Multi-party attestations**: Aggregate claims from diverse sources (on-chain balances, custodians, auditors, CEXs, etc.).
-- **Composite claims**: Derive values from other claims using aggregation functions.
-- **On-chain asset references**: Link claims to specific token balances on specific chains.
-- **Cryptographic verification**: Claims and attestations can be signed cryptographically (e.g. ECDSA secp256k1).
+- **Three types of claims**: Inline (predefined structure + proof), source-backed (pointers to object claims), and aggregated (computed from other claims)
+- **Object claims**: Proven data containers that other claims can reference via JSON Pointers
+- **Multi-party attestations**: Aggregate claims from diverse sources (on-chain balances, custodians, auditors, CEXs, etc.)
+- **Flexible proof system**: Support for signatures, ZK proofs, TEE attestations, workflow proofs, and more
+- **On-chain asset references**: Link claims to specific token balances on specific chains
+
+📖 **[Read the detailed Claims, Aggregations, and Proofs guide →](CLAIMS.md)**
 
 ## Installation
 
@@ -19,12 +22,48 @@ npm install @gpor/core
 
 Requires Node.js >= 18.0.0
 
+## Proof Taxonomy
+
+GPOR separates proof metadata into **two orthogonal dimensions**:
+
+- **Trust model (`trustModel`)**: what you ultimately trust for correctness
+- **Mechanism (`mechanism`)**: how the claim is evidenced or verified
+
+### Trust Models
+
+| Trust model | What you trust |
+|------------|----------------|
+| **reputational** | A specific identity's assertion |
+| **mathematical** | Mathematical verification |
+| **computation** | An execution environment or process |
+
+### Mechanisms
+
+Mechanisms are independent of trust models and describe how evidence is provided:
+
+| Mechanism | Description |
+|----------|-------------|
+| **signature** | Cryptographic signatures (ECDSA, Ed25519, BLS) |
+| **multisig** | Threshold signatures from multiple parties |
+| **api** | Data retrieved from an API endpoint |
+| **document** | Certified or signed documents |
+| **zk_proof** | Zero-knowledge proofs (Groth16, PLONK, STARKs) |
+| **merkle_inclusion** | Merkle tree inclusion proofs |
+| **state_proof** | Blockchain state/storage proofs |
+| **range_proof** | Range proofs for confidential values |
+| **tee** | Trusted Execution Environment attestations (SGX, Nitro, SEV) |
+| **cre_workflow** | Confidential Reproducible Execution workflows |
+| **on_chain** | Smart contract execution with blockchain consensus |
+
+Trust models and mechanisms are **composed together** in proofs. For example, a `signature` mechanism with `reputational` trust means trusting the signer's identity, while a `zk_proof` mechanism with `mathematical` trust means trusting the math.
+
 ## Quick Start
 
 ```typescript
 import {
   createNumericClaim,
   NumericClaim,
+  ObjectClaim,
   signClaim,
   sum,
   subtract,
@@ -36,7 +75,7 @@ import {
 const issuerKeys = generateKeyPair();
 const custodianKeys = generateKeyPair();
 
-// 1. External party creates and signs a claim
+// 1. External party creates and signs a claim (inline)
 const balanceClaim = createNumericClaim({
   id: 'eth_balance',
   value: 1_000_000,
@@ -50,13 +89,38 @@ const balanceClaim = createNumericClaim({
 
 const balanceProof = signClaim(balanceClaim, custodianKeys.privateKey, 'Custodian Inc');
 
-// 2. Protocol wraps the signed claim
-const wrappedClaim = NumericClaim.fromSignedClaim({
+const wrappedClaim = NumericClaim.inline({
   claim: balanceClaim,
   proof: balanceProof,
 });
 
-// 3. Build and sign the attestation
+// 2. Create an object claim with proven data (many claims can reference this)
+const cexObjectClaim = new ObjectClaim({
+  id: 'cex_snapshot',
+  schemaId: 'https://schemas.example.com/cex-snapshot-v1',
+  schemaHash: '0xabc123def456...',
+  data: {
+    accounts: [{ balance: { value: 500000, unit: 'USDC' } }]
+  },
+  timestamp: new Date().toISOString(),
+  proof: { /* proof from custodian */ }
+});
+
+// 3. Create a source-backed claim (pointer to object claim)
+const cexClaim = NumericClaim.sourceBacked({
+  id: 'cex_balance',
+  dataPointer: 'cex_snapshot#/accounts/0/balance',
+  description: 'CEX holdings'
+});
+
+// 4. Create an aggregated claim (combines inline and source-backed claims)
+const totalClaim = NumericClaim.aggregated({
+  id: 'total_reserves',
+  data: { value: 1500000, unit: 'USDC' },
+  aggregation: sum('eth_balance', 'cex_balance')
+});
+
+// 5. Build and sign the attestation
 const attestation = new AttestationBuilder({
   issuer: {
     identity: '0x1234...5678',
@@ -64,7 +128,10 @@ const attestation = new AttestationBuilder({
   },
   expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
 })
+  .addClaim(cexObjectClaim)
   .addClaim(wrappedClaim)
+  .addClaim(cexClaim)
+  .addClaim(totalClaim)
   .sign(issuerKeys.privateKey);
 
 // Export
@@ -73,13 +140,20 @@ console.log(attestation.toJSON());
 
 ## Core Concepts
 
+> **📖 [Full documentation on Claims, Aggregations, and Proofs →](CLAIMS.md)**
+
 ### Claims
 
-Claims are standardized assertions about verifiable facts. Currently supported:
+Claims are standardized assertions about verifiable facts. GPOR supports **three types** of claims:
 
-- **Numeric claims**: Quantitative assertions with a value and unit
+1. **Inline**: Predefined structure (e.g., numeric claims) with both data and proof
+2. **Source-backed**: Pointer to data in an object claim that has a proof
+3. **Aggregated**: Computed from other claims using aggregation functions (can combine inline and source-backed claims)
+
+**Numeric claims** are currently supported (quantitative assertions with value + unit):
 
 ```typescript
+// Inline claim (predefined structure with proof)
 const claim = createNumericClaim({
   id: 'treasury_balance',
   value: 500_000,
@@ -89,6 +163,46 @@ const claim = createNumericClaim({
     chainId: 1,
   },
   description: 'Treasury holdings',
+});
+
+// Source-backed claim (pointer to object claim)
+const sourceClaim = NumericClaim.sourceBacked({
+  id: 'cex_balance',
+  dataPointer: 'dataSourceId#/path/to/value'
+});
+
+// Aggregated claim (combines other claims)
+const totalClaim = NumericClaim.aggregated({
+  id: 'total',
+  data: { value: 500000, unit: 'USDC' },
+  aggregation: sum('claim1', 'claim2')
+});
+```
+
+### Object Claims
+
+Object claims are proven data containers that other claims can reference:
+
+```typescript
+const cexSnapshot = new ObjectClaim({
+  id: 'cex_snapshot_001',
+  schemaId: 'https://schemas.example.com/cex-snapshot-v1',
+  schemaHash: '0xabc123def456...',
+  data: {
+    accounts: [
+      { balance: { value: 500000, unit: 'USD' } }
+    ]
+  },
+  timestamp: '2025-11-14T12:00:00Z',
+  proof: { /* proof object */ }
+});
+```
+
+Claims can then reference this data using JSON Pointers:
+```typescript
+const claim = NumericClaim.sourceBacked({
+  id: 'balance',
+  dataPointer: 'cex_snapshot_001#/accounts/0/balance'
 });
 ```
 
@@ -101,6 +215,16 @@ const proof = signClaim(claim, privateKey, {
   signerIdentity: 'Custodian A',
   publicKeySource: 'https://custodian.example/.well-known/gpor-keys.json',
 });
+
+// Proof structure:
+// {
+//   trustModel: 'reputational',
+//   mechanism: 'signature',
+//   algorithm: 'ECDSA_secp256k1',
+//   signerPublicKey: '0x...',
+//   signerIdentity: 'Custodian A',
+//   signature: '0x...'
+// }
 ```
 
 ### Composite Claims
@@ -168,9 +292,10 @@ const loaded = await Attestation.fromFile('attestation.json');
 
 ### Claim Creation
 
-- `createNumericClaim(options)` - Create a numeric claim
-- `NumericClaim.fromSignedClaim({ claim, proof })` - Wrap a signed claim
-- `NumericClaim.composite({ id, unit, aggregation, ... })` - Create a composite claim
+- `createNumericClaim(options)` - Create a numeric claim content
+- `NumericClaim.inline({ claim, proof })` - Create an inline claim from signed content
+- `NumericClaim.sourceBacked({ id, dataPointer, ... })` - Create a source-backed claim
+- `NumericClaim.aggregated({ id, data, aggregation, ... })` - Create an aggregated claim
 
 ### Signing
 

@@ -1,0 +1,24 @@
+[profile.default]
+src = "contracts"
+out = "out"
+libs = ["lib"]
+solc_version = "0.8.33"
+
+# Remappings for OpenZeppelin
+remappings = [
+    "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/"
+]
+
+# Ignore errors from certora test harnesses
+ignored_error_codes = [1878, 5574, 6275]
+
+# Optimizer settings
+optimizer = true
+optimizer_runs = 200
+
+# EVM version
+evm_version = "cancun"
+
+# Allow reading from filesystem
+allow_paths = ["contracts/BaseRegistry.sol", "contracts/BaseRegistry.test.sol"]
+

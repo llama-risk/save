@@ -15,17 +15,20 @@ export * from './types/index.js';
 export {
   NumericClaim,
   createNumericClaim,
+  StringClaim,
+  createStringClaim,
   ObjectClaim,
-  parseStructuredText,
-  validateStructuredText,
   extractFromStructuredText,
-  createStructuredTextAccessor,
+  resolveObjectPointer,
 } from './claims/index.js';
 export type {
   CreateNumericClaimOptions,
   InlineNumericClaimOptions,
   SourceBackedNumericClaimOptions,
   AggregatedNumericClaimOptions,
+  CreateStringClaimOptions,
+  InlineStringClaimOptions,
+  SourceBackedStringClaimOptions,
   ObjectClaimOptions,
   StructuredTextClaimOptions,
 } from './claims/index.js';
@@ -35,8 +38,14 @@ export {
   signClaim,
   createSignatureProof,
   getClaimSigningData,
+  verifyZkTlsNotaryProof,
+  createVlayerProof,
 } from './proofs/index.js';
-export type { SignClaimOptions } from './proofs/index.js';
+export type { 
+  SignClaimOptions,
+  ZkTlsNotaryVerificationResult,
+  VerifyZkTlsNotaryOptions,
+} from './proofs/index.js';
 
 // Aggregation functions
 export { sum, subtract, executeNumericAggregation } from './aggregation/index.js';
@@ -56,4 +65,16 @@ export {
   sign,
   verify,
   hashObject,
+  randomUUID,
 } from './crypto/index.js';
+
+// Verification
+export { verifyAttestation, registerProofVerifier } from './verification/index.js';
+export type { VerifyAttestationOptions, VlayerCredentials, ProofVerifierFn } from './verification/index.js';
+
+// HTTP client interface (for custom implementations, e.g. CRE)
+export { FetchHttpClient, assertHexString, isHexString } from './types/common.js';
+export type { HttpClient, HttpResponse } from './types/common.js';
+
+// Exchange integrations
+export * as Exchanges from './exchanges/index.js';

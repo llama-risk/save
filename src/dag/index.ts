@@ -3,4 +3,3 @@
  */
 
 export * from './claim-dag.js';
-

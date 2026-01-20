@@ -56,11 +56,7 @@ interface SignatureProofCommon {
 
 /** Mechanisms typically used with the mathematical trust model */
 export type MathematicalMechanism = 
-  | 'zk_proof'           // Zero-knowledge proofs (Groth16, PLONK, STARKs)
-  | 'merkle_inclusion'   // Merkle tree membership proofs
-  | 'state_proof'        // Blockchain state proofs (Patricia trees, etc.)
-  | 'range_proof'        // Bulletproofs, range proofs
-  | 'polynomial_commitment'; // KZG, FRI commitments
+  | 'zk_tls_notary';     // ZK-TLS Notary proofs (cryptographic proof of web data)
 
 // =============================================================================
 // Computation Proofs - Verifiable execution / workflows
@@ -68,12 +64,8 @@ export type MathematicalMechanism =
 
 /** Mechanisms typically used with the computation trust model */
 export type ComputationMechanism = 
-  | 'tee'          // Trusted Execution Environments (SGX, Nitro, SEV)
-  | 'cre_workflow' // Confidential Reproducible Execution workflows
-  | 'on_chain';    // Smart contract execution (trust blockchain consensus)
-
-/** TEE platforms */
-export type TeePlatform = 'aws_nitro' | 'intel_sgx' | 'amd_sev';
+  | 'cre_consensus'     // Chainlink Runtime Environment consensus
+  | (string & {});      // Allow custom computation mechanisms (string & {} preserves autocomplete)
 
 /** Union of known mechanisms (used for tagging) */
 export type ProofMechanism =
@@ -90,12 +82,60 @@ export interface SignatureProofData extends SignatureProofCommon {
   mechanism: 'signature';
 }
 
+/**
+ * ZK-TLS Notary proof - cryptographic proof of web data using TLS session attestation
+ * 
+ * Vlayer implementation (currently the only supported provider):
+ * - Verification endpoint: https://web-prover.vlayer.xyz/api/v1/verify
+ * - Validation: POST the raw proof data to the endpoint and verify response matches stored data
+ */
+export interface ZkTlsNotaryProofData {
+  trustModel: 'mathematical';
+  mechanism: 'zk_tls_notary';
+  /** Platform that generated the proof (currently only 'vlayer' is supported) */
+  platform: 'vlayer';
+  /** Vlayer raw proof data */
+  proof: {
+    /** The encoded proof data */
+    data: string;
+    /** Proof version/format */
+    version: string;
+    /** Metadata about the proof */
+    meta: {
+      /** Notary server URL that witnessed the TLS session */
+      notaryUrl: string;
+    };
+  };
+  /** 
+   * Vlayer verification endpoint URL
+   * Defaults to: https://web-prover.vlayer.xyz/api/v1/verify
+   */
+  verificationEndpoint: string;
+  /** Server domain that was proven (e.g., mail.google.com) */
+  serverDomain: string;
+  /** Notary public key fingerprint (for additional validation) */
+  notaryKeyFingerprint: string;
+}
+
+/**
+ * CRE Consensus proof - data verified through Chainlink Runtime Environment consensus
+ * 
+ * Used for data fetched via CRE workflows where multiple DON nodes independently
+ * execute the same operation and reach consensus on the result.
+ * 
+ * TODO: Add metadata fields (source, timestamp, etc.) for proof context
+ */
+export interface CreConsensusProofData {
+  trustModel: 'computation';
+  mechanism: 'cre_consensus';
+}
+
 // =============================================================================
 // Union of All Proof Types
 // =============================================================================
 
-/** Union of all supported proof types (currently only signature is implemented) */
-export type ProofData = SignatureProofData;
+/** Union of all supported proof types */
+export type ProofData = SignatureProofData | ZkTlsNotaryProofData | CreConsensusProofData;
 
 // =============================================================================
 // Type Guards
@@ -104,4 +144,14 @@ export type ProofData = SignatureProofData;
 /** Type guard for signature proof */
 export function isSignatureProof(proof: ProofData): proof is SignatureProofData {
   return proof.trustModel === 'reputational' && proof.mechanism === 'signature';
+}
+
+/** Type guard for ZK-TLS Notary proof */
+export function isZkTlsNotaryProof(proof: ProofData): proof is ZkTlsNotaryProofData {
+  return proof.trustModel === 'mathematical' && proof.mechanism === 'zk_tls_notary';
+}
+
+/** Type guard for CRE Consensus proof */
+export function isCreConsensusProof(proof: ProofData): proof is CreConsensusProofData {
+  return proof.trustModel === 'computation' && proof.mechanism === 'cre_consensus';
 }

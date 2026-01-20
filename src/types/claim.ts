@@ -9,13 +9,17 @@
  * The claim structure is canonical to ensure consistent signing/verification.
  */
 
-import type { ClaimId, Timestamp, HexString } from './common.js';
+import type { ClaimId, HexString } from './common.js';
 import type { ProofData } from './proof.js';
 import type { Aggregation } from './aggregation.js';
 import type { ObjectClaimFormat, StructuredTextData } from './object-format.js';
+import { sortObjectKeys } from '../crypto/ecdsa.js';
 
-/** Supported claim types */
-export type ClaimType = 'numeric' | 'object';
+/** Supported claim data types */
+export type DataType = 'numeric' | 'string' | 'object';
+
+/** Supported claim types (variants) */
+export type ClaimType = 'inline' | 'source-backed' | 'aggregation';
 
 /**
  * Pointer to data in an object claim.
@@ -43,10 +47,10 @@ export interface AssetReference {
 export interface BaseClaim {
   /** Unique identifier for this claim */
   id: ClaimId;
-  /** Type of the claim */
-  type: ClaimType;
-  /** When the claim was made (included in signature) */
-  timestamp: Timestamp;
+  /** Type of the claim (inline, source-backed, or aggregation) */
+  claimType: ClaimType;
+  /** Data type (numeric, string, or object) */
+  dataType: DataType;
   /** Human-readable description */
   description?: string;
 }
@@ -58,7 +62,8 @@ export interface BaseClaim {
  * to create claims that they will sign.
  */
 export interface NumericClaimContent extends BaseClaim {
-  type: 'numeric';
+  claimType: 'inline';
+  dataType: 'numeric';
   /** The numeric value being claimed */
   value: number;
   /** Unit of measurement (e.g., 'USDC', 'ETH', 'USD') */
@@ -67,8 +72,41 @@ export interface NumericClaimContent extends BaseClaim {
   asset?: AssetReference;
 }
 
-/** Union of all claim content types */
-export type ClaimContent = NumericClaimContent;
+/**
+ * String claim - a textual assertion with optional equality constraint
+ * 
+ * This is the standardized format that external parties use
+ * to create string claims that they will sign.
+ */
+export interface StringClaimContent extends BaseClaim {
+  claimType: 'inline';
+  dataType: 'string';
+  /** The string value being claimed */
+  value: string;
+  /** Optional expected value for equality verification */
+  expectedValue?: string;
+}
+
+/**
+ * Object claim content - proven data container
+ * 
+ * This is the format external parties use to sign object claims.
+ * Object claims are always inline (they have data and proof).
+ */
+export interface ObjectClaimContent extends BaseClaim {
+  /** Type is always 'inline' for object claims */
+  claimType: 'inline';
+  /** Data type is always 'object' */
+  dataType: 'object';
+  /** Format of the data (json or structured-text) */
+  format: ObjectClaimFormat;
+  // TODO: Add schemaId and schemaHash for validation and version pinning
+  /** Data: JSON or StructuredText */
+  data: Record<string, unknown> | StructuredTextData;
+}
+
+/** Union of all claim content types that can be signed */
+export type ClaimContent = NumericClaimContent | StringClaimContent | ObjectClaimContent;
 
 /**
  * An inline claim with its proof.
@@ -106,56 +144,117 @@ export interface NumericData {
 
 /**
  * Full numeric claim data as stored in an attestation.
- * 
- * Three forms:
- * 1. Inline: data is NumericData with predefined structure, has proof field
- * 2. Source-backed: data is ClaimPointer string (points to object claim)
- * 3. Aggregated: data is NumericData, has aggregation field
+ * Discriminated union on claimType:
+ * - 'inline': has data and proof
+ * - 'source-backed': has pointer, optional resolvedValue
+ * - 'aggregation': has aggregation, optional resolvedValue
  */
-export interface NumericClaimData {
-  /** Unique identifier for this claim */
+
+/** Inline numeric claim — has data and proof */
+export interface InlineNumericClaimData {
   id: ClaimId;
-  /** Type of the claim */
-  type: 'numeric';
-  /** Numeric data (inline) or pointer to object claim */
-  data: NumericData | ClaimPointer;
-  /** When the claim was made */
-  timestamp: Timestamp;
-  /** Human-readable description */
+  claimType: 'inline';
+  dataType: 'numeric';
+  data: NumericData;
+  proof: ProofData;
   description?: string;
-  /** Proof for inline claims (mutually exclusive with aggregation) */
-  proof?: ProofData;
-  /** Aggregation for aggregated claims (mutually exclusive with proof) */
-  aggregation?: Aggregation;
 }
+
+/** Source-backed numeric claim — points to data in an object claim */
+export interface SourceBackedNumericClaimData {
+  id: ClaimId;
+  claimType: 'source-backed';
+  dataType: 'numeric';
+  pointer: ClaimPointer;
+  resolvedValue?: number;
+  description?: string;
+}
+
+/** Aggregated numeric claim — computed from other claims */
+export interface AggregatedNumericClaimData {
+  id: ClaimId;
+  claimType: 'aggregation';
+  dataType: 'numeric';
+  aggregation: Aggregation;
+  resolvedValue?: number;
+  description?: string;
+}
+
+export type NumericClaimData = InlineNumericClaimData | SourceBackedNumericClaimData | AggregatedNumericClaimData;
+
+/**
+ * String data structure for inline claims
+ */
+export interface StringData {
+  /** The string value */
+  value: string;
+}
+
+/**
+ * Full string claim data as stored in an attestation.
+ * Discriminated union on claimType:
+ * - 'inline': has data and proof
+ * - 'source-backed': has pointer, optional resolvedValue
+ */
+
+/** Inline string claim — has data and proof */
+export interface InlineStringClaimData {
+  id: ClaimId;
+  claimType: 'inline';
+  dataType: 'string';
+  data: StringData;
+  proof: ProofData;
+  expectedValue?: string;
+  description?: string;
+}
+
+/** Source-backed string claim — points to data in an object claim */
+export interface SourceBackedStringClaimData {
+  id: ClaimId;
+  claimType: 'source-backed';
+  dataType: 'string';
+  pointer: ClaimPointer;
+  resolvedValue?: string;
+  expectedValue?: string;
+  description?: string;
+}
+
+export type StringClaimData = InlineStringClaimData | SourceBackedStringClaimData;
 
 /**
  * Object claim data as stored in an attestation.
  * 
  * Object claims are ALWAYS leaf nodes:
- * - MUST have inline data (JSON object or structured text)
+ * - MUST have inline data (JSON or StructuredText)
  * - MUST have a proof
- * - MUST have schemaId and schemaHash for security
  * - CANNOT have aggregation
- * - CANNOT contain pointers
+ * - CANNOT contain claim pointers as values
  * 
- * Other claims can reference into object claims using ClaimPointers.
+ * TODO: Add schemaId and schemaHash for validation and version pinning
+ * 
+ * Data can be:
+ * - Pure JSON object: format='json', data=Record<string, unknown>
+ * - Pure StructuredText: format='structured-text', data=StructuredTextData
+ * - Mixed: format='json', data can contain StructuredTextData as field values
+ * 
+ * Other claims can reference into object claims using ClaimPointers with formats:
+ * - JSON field: "claimId#/field/subfield"
+ * - StructuredText line: "claimId#line:5"
+ * - StructuredText char range: "claimId#char:10-20"
+ * - Mixed (JSON field with StructuredText): "claimId#/field#line:5"
  */
 export interface ObjectClaimData {
   /** Unique identifier for this claim */
   id: ClaimId;
-  /** Type of the claim */
-  type: 'object';
+  /** Type is always 'inline' for object claims */
+  claimType: 'inline';
+  /** Data type is always 'object' */
+  dataType: 'object';
   /** Format of the data (json or structured-text) */
   format: ObjectClaimFormat;
-  /** Data: JSON object or structured text */
+  /** Data must be either JSON or StructuredText */
   data: Record<string, unknown> | StructuredTextData;
-  /** When the claim was made */
-  timestamp: Timestamp;
-  /** Schema ID for validation (required) */
-  schemaId: string;
-  /** Hash of the schema for version pinning (required) */
-  schemaHash: string;
+  // TODO: Add schemaId and schemaHash for validation and version pinning
   /** Human-readable description */
   description?: string;
   /** Proof (required for object claims) */
@@ -163,80 +262,110 @@ export interface ObjectClaimData {
 }
 
 /** Union of all claim data types */
-export type ClaimData = NumericClaimData | ObjectClaimData;
+export type ClaimData = NumericClaimData | StringClaimData | ObjectClaimData;
 
 /** Type guard for numeric claim content */
 export function isNumericClaimContent(claim: ClaimContent): claim is NumericClaimContent {
-  return claim.type === 'numeric';
+  return 'dataType' in claim && claim.dataType === 'numeric';
 }
 
-/** Check if claim data is an inline claim (predefined structure with proof) */
-export function isInlineClaim(claim: ClaimData): boolean {
-  if (claim.type === 'object') return false;
-  return claim.proof !== undefined && claim.aggregation === undefined;
+/** Type guard for string claim content */
+export function isStringClaimContent(claim: ClaimContent): claim is StringClaimContent {
+  return 'dataType' in claim && claim.dataType === 'string';
 }
 
-/** Check if claim data is a source-backed (pointer) claim */
-export function isSourceBackedClaim(claim: ClaimData): boolean {
-  if (claim.type === 'object') return false;
-  return typeof claim.data === 'string' && claim.proof === undefined && claim.aggregation === undefined;
+/** Type guard for object claim content */
+export function isObjectClaimContent(claim: ClaimContent): claim is ObjectClaimContent {
+  return 'dataType' in claim && claim.dataType === 'object';
 }
 
-/** Check if claim data is an aggregated claim */
-export function isAggregatedClaim(claim: ClaimData): boolean {
-  if (claim.type === 'object') return false;
-  return claim.aggregation !== undefined;
+/** Helper union types for claimType narrowing */
+export type InlineClaimData = InlineNumericClaimData | InlineStringClaimData | ObjectClaimData;
+export type SourceBackedClaimData = SourceBackedNumericClaimData | SourceBackedStringClaimData;
+export type AggregatedClaimData = AggregatedNumericClaimData;
+
+/** Check if claim data is an inline claim (narrows to InlineClaimData) */
+export function isInlineClaim(claim: ClaimData): claim is InlineClaimData {
+  return claim.claimType === 'inline';
+}
+
+/** Check if claim data is a source-backed claim (narrows to SourceBackedClaimData) */
+export function isSourceBackedClaim(claim: ClaimData): claim is SourceBackedClaimData {
+  return claim.claimType === 'source-backed';
+}
+
+/** Check if claim data is an aggregated claim (narrows to AggregatedClaimData) */
+export function isAggregatedClaim(claim: ClaimData): claim is AggregatedClaimData {
+  return claim.claimType === 'aggregation';
 }
 
 /** Type guard for NumericData */
-export function isNumericData(data: NumericData | ClaimPointer): data is NumericData {
-  return typeof data === 'object';
+export function isNumericData(data: NumericData | ClaimPointer | undefined): data is NumericData {
+  return typeof data === 'object' && data !== null && 'value' in data;
+}
+
+/** Type guard for StringData */
+export function isStringData(data: StringData | ClaimPointer | undefined): data is StringData {
+  return typeof data === 'object' && data !== null && 'value' in data && typeof data.value === 'string';
 }
 
 /** Type guard for ClaimPointer */
-export function isClaimPointer(data: NumericData | ClaimPointer): data is ClaimPointer {
+export function isClaimPointer(data: NumericData | StringData | ClaimPointer | undefined): data is ClaimPointer {
   return typeof data === 'string';
 }
 
 /** Type guard for ObjectClaimData */
 export function isObjectClaim(claim: ClaimData): claim is ObjectClaimData {
-  return claim.type === 'object';
+  return claim.dataType === 'object';
 }
 
 /** Type guard for NumericClaimData */
 export function isNumericClaim(claim: ClaimData): claim is NumericClaimData {
-  return claim.type === 'numeric';
+  return claim.dataType === 'numeric';
+}
+
+/** Type guard for StringClaimData */
+export function isStringClaim(claim: ClaimData): claim is StringClaimData {
+  return claim.dataType === 'string';
 }
 /**
  * Create the canonical representation of a claim for signing.
  * This ensures all parties produce the same bytes when signing.
+ * Uses discriminated union narrowing on dataType for type safety.
  */
 export function canonicalizeClaimForSigning(claim: ClaimContent): string {
-  // Sort keys and stringify for canonical representation
   const canonical: Record<string, unknown> = {
     id: claim.id,
-    type: claim.type,
-    timestamp: claim.timestamp,
+    claimType: claim.claimType,
+    dataType: claim.dataType,
   };
 
-  // Add type-specific fields in deterministic order
-  if (claim.type === 'numeric') {
+  if (claim.dataType === 'object') {
+    // TODO: Add schemaId and schemaHash to canonical representation
+    canonical.format = claim.format;
+    canonical.data = claim.data;
+  } else if (claim.dataType === 'numeric') {
     canonical.value = claim.value;
     canonical.unit = claim.unit;
-    // Asset reference is optional but included if present
     if (claim.asset !== undefined) {
       canonical.asset = {
         address: claim.asset.address,
         chainId: claim.asset.chainId,
       };
     }
+  } else if (claim.dataType === 'string') {
+    canonical.value = claim.value;
+    if (claim.expectedValue !== undefined) {
+      canonical.expectedValue = claim.expectedValue;
+    }
   }
 
-  // Description is optional but included if present
   if (claim.description !== undefined) {
     canonical.description = claim.description;
   }
 
-  return JSON.stringify(canonical);
+  // Deep sort all object keys for deterministic canonicalization
+  const sorted = sortObjectKeys(canonical);
+  return JSON.stringify(sorted);
 }
 

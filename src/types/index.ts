@@ -7,15 +7,14 @@ export * from './proof.js';
 export * from './aggregation.js';
 export * from './claim.js';
 export * from './attestation.js';
+export * from './verification.js';
 
-// Object format types
 export type {
   ObjectClaimFormat,
   StructuredTextTemplate,
   TemplateField,
   TemplateFieldType,
   StructuredTextData,
-  StructuredTextField,
   StructuredTextPointer,
   ValidationResult,
   ValidationError,

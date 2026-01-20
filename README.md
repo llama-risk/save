@@ -323,19 +323,76 @@ const loaded = await Attestation.fromFile('attestation.json');
 - `hashData(data)` - Hash data using SHA-256
 - `hashObject(obj)` - Hash a JSON object deterministically
 
-## Example
+## Exchange Integrations
 
-See [`examples/basic-attestation.ts`](examples/basic-attestation.ts) for a complete example demonstrating:
+GPOR includes integrations with cryptocurrency exchanges to fetch balance data for attestations:
+
+### Supported Exchanges
+
+- **OKX** - Trading and funding accounts
+- **Binance** - Spot, margin, and futures accounts
+- **Bybit** - Unified, spot, and funding accounts
+
+### Usage
+
+```typescript
+import { Exchanges } from '@gpor/core';
+
+// OKX
+const okxSnapshot = await Exchanges.OKX.fetchBalanceSnapshot({
+  apiKey: process.env.OKX_API_KEY,
+  apiSecret: process.env.OKX_API_SECRET,
+  passphrase: process.env.OKX_PASSPHRASE,
+});
+
+// Binance
+const binanceSnapshot = await Exchanges.Binance.fetchBalanceSnapshot({
+  apiKey: process.env.BINANCE_API_KEY,
+  apiSecret: process.env.BINANCE_API_SECRET,
+});
+
+// Bybit
+const bybitSnapshot = await Exchanges.Bybit.fetchBalanceSnapshot({
+  apiKey: process.env.BYBIT_API_KEY,
+  apiSecret: process.env.BYBIT_API_SECRET,
+});
+
+// Format for claims
+const claimData = Exchanges.OKX.formatForClaim(okxSnapshot);
+```
+
+See [Exchange Integrations Documentation](src/exchanges/README.md) for detailed API documentation and examples.
+
+## Examples
+
+### Basic Attestation
+
+[`examples/basic-attestation.ts`](examples/basic-attestation.ts) demonstrates:
 
 - Multi-party claim signing
 - Asset references with chain IDs
 - Composite claims with aggregations
 - Attestation building and export
 
-Run it with:
-
 ```bash
 npm run example
+```
+
+### Exchange Integrations
+
+- [`examples/okx-balance-attestation.ts`](examples/okx-balance-attestation.ts) - OKX balance attestations
+- [`examples/binance-balance-attestation.ts`](examples/binance-balance-attestation.ts) - Binance balance attestations
+- [`examples/bybit-balance-attestation.ts`](examples/bybit-balance-attestation.ts) - Bybit balance attestations
+
+```bash
+# With real credentials (OKX example)
+export OKX_API_KEY="..." OKX_API_SECRET="..." OKX_PASSPHRASE="..."
+npx tsx examples/okx-balance-attestation.ts
+
+# With mock data (no credentials needed - works for all exchanges)
+npx tsx examples/okx-balance-attestation.ts
+npx tsx examples/binance-balance-attestation.ts
+npx tsx examples/bybit-balance-attestation.ts
 ```
 
 ## License

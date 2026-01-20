@@ -11,12 +11,22 @@
       "types": "./dist/index.d.ts"
     }
   },
+  "bin": {
+    "gpor-verify": "./dist/cli/verify.js"
+  },
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",
     "example": "tsx examples/basic-attestation.ts",
-    "example:nav": "tsx examples/structured-text-nav.ts",
-    "example:text": "npm run build && node examples/test-structured-text.mjs",
+    "example:nav": "tsx examples/table-parsing-nav.ts",
+    "example:base64": "tsx examples/base64-transformation.ts",
+    "example:vlayer-nav": "tsx examples/vlayer-nav-pointer-test.ts",
+    "test:parsejson": "tsx examples/test-parsejson-simple.ts",
+    "example:okx": "tsx examples/okx-balance-attestation.ts",
+    "example:binance": "tsx examples/binance-balance-attestation.ts",
+    "example:bybit": "tsx examples/bybit-balance-attestation.ts",
+    "push:claim": "tsx examples/push-claim.ts",
+    "verify": "tsx src/cli/verify.ts",
     "clean": "rm -rf dist"
   },
   "keywords": [
@@ -29,15 +39,20 @@
   "dependencies": {
     "@noble/curves": "^1.7.0",
     "@noble/hashes": "^1.6.1",
-    "ethers": "^6.10.0"
+    "axios": "^1.6.0",
+    "dotenv": "^16.4.0",
+    "ethers": "^6.10.0",
+    "form-data": "^4.0.0",
+    "pako": "^2.1.0",
+    "viem": "^2.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
     "tsx": "^4.19.2",
-    "typescript": "^5.7.2"
+    "typescript": "^5.7.2",
+    "@types/form-data": "^2.5.0"
   },
   "engines": {
     "node": ">=18.0.0"
   }
 }
-

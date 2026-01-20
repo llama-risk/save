@@ -3,8 +3,7 @@
  */
 
 /** Current version of the GPOR library */
-export const GPOR_VERSION = '1.0.0';
+export const GPOR_VERSION = '0.1.0';
 
 /** Current schema identifier */
-export const GPOR_SCHEMA = 'gpor-v1';
-
+export const GPOR_SCHEMA = 'gpor-v0';

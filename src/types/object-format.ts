@@ -33,42 +33,13 @@ export type TemplateFieldType =
   | 'boolean';
 
 /**
- * Parsed structured text data.
- * Contains both raw content and parsed key-value pairs.
+ * Structured text data - plain text that can be referenced via line/char pointers
+ * This is simply a string that can be pointed to using:
+ * - line:N (specific line)
+ * - char:START-END (character range)
+ * - lines:START-END (line range)
  */
-export interface StructuredTextData {
-  /** Original raw text content */
-  raw: string;
-  /** Format identifier */
-  format: 'structured-text';
-  /** Parsed fields */
-  fields: StructuredTextField[];
-  /** Template used for validation (required) */
-  template: StructuredTextTemplate;
-}
-
-/** Individual field in structured text */
-export interface StructuredTextField {
-  /** Field key */
-  key: string;
-  /** Parsed value */
-  value: string | number | boolean;
-  /** Original string value from text */
-  rawValue: string;
-  /** Position in text */
-  position: {
-    /** Line number (1-indexed) */
-    line: number;
-    /** Character offset in line where value starts */
-    valueStartChar: number;
-    /** Character offset in line where value ends */
-    valueEndChar: number;
-    /** Absolute character offset in entire document */
-    absoluteCharStart: number;
-    /** Absolute character offset where value ends */
-    absoluteCharEnd: number;
-  };
-}
+export type StructuredTextData = string;
 
 /**
  * Pointer for structured text.

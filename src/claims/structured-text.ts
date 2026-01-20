@@ -1,251 +1,12 @@
 /**
  * Structured text utilities for object claims
  * 
- * Provides parsing and validation for key-value text format.
+ * Structured text is plain text that can be referenced via line/char pointers.
  */
 
 import type {
   StructuredTextData,
-  StructuredTextField,
-  StructuredTextTemplate,
-  TemplateFieldType,
-  ValidationResult,
-  ValidationError,
-  ValidationWarning,
 } from '../types/object-format.js';
-
-/**
- * Parse structured text into structured data format.
- * 
- * Expected format:
- * Key: Value
- * AnotherKey: Another Value
- * 
- * @example
- * ```typescript
- * const text = `Token: mHYPER
- * Date: 1/7/2025
- * Timestamp: 1767795418
- * CEX NAV: 12543863`;
- * 
- * const parsed = parseStructuredText(text, template);
- * // Access field by line
- * const token = parsed.fields[0];
- * // token.value === 'mHYPER'
- * // token.position.line === 1
- * // token.position.valueStartChar === 7
- * ```
- */
-export function parseStructuredText(
-  rawText: string,
-  template: StructuredTextTemplate
-): StructuredTextData {
-  const lines = rawText.split('\n');
-  const fields: StructuredTextField[] = [];
-  let absoluteCharOffset = 0;
-
-  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
-    const line = lines[lineIndex];
-    const lineNumber = lineIndex + 1;
-
-    // Skip empty lines
-    if (line.trim() === '') {
-      absoluteCharOffset += line.length + 1; // +1 for newline
-      continue;
-    }
-
-    // Parse "Key: Value" format
-    const colonIndex = line.indexOf(':');
-    if (colonIndex === -1) {
-      // Line doesn't match format, skip or warn
-      absoluteCharOffset += line.length + 1;
-      continue;
-    }
-
-    const key = line.substring(0, colonIndex).trim();
-    const rawValue = line.substring(colonIndex + 1).trim();
-    const valueStartChar = colonIndex + 1 + (line.substring(colonIndex + 1).length - rawValue.length);
-    const valueEndChar = valueStartChar + rawValue.length;
-
-    // Determine expected type from template
-    const expectedType = template?.fields.find(f => f.key === key)?.type;
-    
-    // Parse value based on type
-    const parsedValue = parseValue(rawValue, expectedType);
-
-    fields.push({
-      key,
-      value: parsedValue,
-      rawValue,
-      position: {
-        line: lineNumber,
-        valueStartChar,
-        valueEndChar,
-        absoluteCharStart: absoluteCharOffset + valueStartChar,
-        absoluteCharEnd: absoluteCharOffset + valueEndChar,
-      },
-    });
-
-    absoluteCharOffset += line.length + 1; // +1 for newline
-  }
-
-  return {
-    raw: rawText,
-    format: 'structured-text',
-    fields,
-    template,
-  };
-}
-
-/**
- * Parse a value string into the appropriate type
- */
-function parseValue(
-  rawValue: string,
-  expectedType?: TemplateFieldType
-): string | number | boolean {
-  // If no type hint, try to infer
-  if (!expectedType) {
-    // Try number
-    const numValue = parseFloat(rawValue.replace(/,/g, ''));
-    if (!isNaN(numValue)) {
-      return numValue;
-    }
-    
-    // Try boolean
-    const lowerValue = rawValue.toLowerCase();
-    if (lowerValue === 'true') return true;
-    if (lowerValue === 'false') return false;
-    
-    // Default to string
-    return rawValue;
-  }
-
-  // Parse based on expected type
-  switch (expectedType) {
-    case 'number':
-      // Remove commas and parse
-      const cleaned = rawValue.replace(/,/g, '');
-      const num = parseFloat(cleaned);
-      if (isNaN(num)) {
-        throw new Error(`Cannot parse "${rawValue}" as number`);
-      }
-      return num;
-
-    case 'timestamp':
-      // Can be unix timestamp or ISO string
-      const ts = parseInt(rawValue, 10);
-      if (!isNaN(ts)) {
-        return ts;
-      }
-      // Try as date string
-      const date = new Date(rawValue);
-      if (!isNaN(date.getTime())) {
-        return date.toISOString();
-      }
-      throw new Error(`Cannot parse "${rawValue}" as timestamp`);
-
-    case 'date':
-      // Try to parse as date
-      const d = new Date(rawValue);
-      if (isNaN(d.getTime())) {
-        throw new Error(`Cannot parse "${rawValue}" as date`);
-      }
-      return d.toISOString();
-
-    case 'boolean':
-      const lower = rawValue.toLowerCase();
-      if (lower === 'true' || lower === '1' || lower === 'yes') return true;
-      if (lower === 'false' || lower === '0' || lower === 'no') return false;
-      throw new Error(`Cannot parse "${rawValue}" as boolean`);
-
-    case 'string':
-    default:
-      return rawValue;
-  }
-}
-
-/**
- * Validate structured text data against a template.
- * All fields in the template are required and must match expected types.
- */
-export function validateStructuredText(
-  data: StructuredTextData,
-  template: StructuredTextTemplate
-): ValidationResult {
-  const errors: ValidationError[] = [];
-  const warnings: ValidationWarning[] = [];
-
-  // Check all template fields are present
-  for (let i = 0; i < template.fields.length; i++) {
-    const templateField = template.fields[i];
-    const dataField = data.fields[i];
-
-    // Check field exists at expected position
-    if (!dataField) {
-      errors.push({
-        field: templateField.key,
-        message: `Missing field "${templateField.key}" at line ${i + 1}`,
-        line: i + 1,
-      });
-      continue;
-    }
-
-    // Check key matches
-    if (dataField.key !== templateField.key) {
-      errors.push({
-        field: templateField.key,
-        message: `Expected field "${templateField.key}" at line ${i + 1}, found "${dataField.key}"`,
-        line: dataField.position.line,
-      });
-      continue;
-    }
-
-    // Validate type
-    const actualType = typeof dataField.value;
-    const expectedType = templateField.type;
-
-    if (expectedType === 'number' && actualType !== 'number') {
-      errors.push({
-        field: templateField.key,
-        message: `Field "${templateField.key}" should be number, got ${actualType}`,
-        line: dataField.position.line,
-      });
-    } else if (expectedType === 'boolean' && actualType !== 'boolean') {
-      errors.push({
-        field: templateField.key,
-        message: `Field "${templateField.key}" should be boolean, got ${actualType}`,
-        line: dataField.position.line,
-      });
-    } else if (
-      (expectedType === 'string' || expectedType === 'date' || expectedType === 'timestamp') &&
-      actualType !== 'string' && actualType !== 'number'
-    ) {
-      errors.push({
-        field: templateField.key,
-        message: `Field "${templateField.key}" should be ${expectedType}, got ${actualType}`,
-        line: dataField.position.line,
-      });
-    }
-  }
-
-  // Check for extra fields beyond template
-  if (data.fields.length > template.fields.length) {
-    for (let i = template.fields.length; i < data.fields.length; i++) {
-      warnings.push({
-        field: data.fields[i].key,
-        message: `Unexpected field "${data.fields[i].key}" at line ${i + 1}`,
-        line: data.fields[i].position.line,
-      });
-    }
-  }
-
-  return {
-    valid: errors.length === 0,
-    errors,
-    warnings,
-  };
-}
 
 /**
  * Extract a value from structured text using a pointer.
@@ -254,17 +15,21 @@ export function validateStructuredText(
  * - "line:3" - Get entire line 3
  * - "char:11-20" - Get characters 11-20
  * - "lines:1-3" - Get lines 1-3
+ * 
+ * @param text - Plain text string
+ * @param pointer - Pointer in format "line:N", "char:START-END", or "lines:START-END"
+ * @returns The extracted string
  */
 export function extractFromStructuredText(
-  data: StructuredTextData,
+  text: StructuredTextData,
   pointer: string
-): unknown {
+): string {
   const [pointerType, pointerValue] = pointer.split(':');
 
   switch (pointerType) {
     case 'line': {
       const lineNum = parseInt(pointerValue, 10);
-      const lines = data.raw.split('\n');
+      const lines = text.split('\n');
       if (lineNum < 1 || lineNum > lines.length) {
         throw new Error(`Line ${lineNum} out of range (1-${lines.length})`);
       }
@@ -273,17 +38,17 @@ export function extractFromStructuredText(
 
     case 'char': {
       const [start, end] = pointerValue.split('-').map(s => parseInt(s, 10));
-      if (start < 0 || end > data.raw.length) {
-        throw new Error(`Character range ${start}-${end} out of bounds`);
+      if (start < 0 || end > text.length) {
+        throw new Error(`Character range ${start}-${end} out of bounds (text length: ${text.length})`);
       }
-      return data.raw.substring(start, end);
+      return text.substring(start, end);
     }
 
     case 'lines': {
       const [startLine, endLine] = pointerValue.split('-').map(s => parseInt(s, 10));
-      const lines = data.raw.split('\n');
+      const lines = text.split('\n');
       if (startLine < 1 || endLine > lines.length) {
-        throw new Error(`Line range ${startLine}-${endLine} out of range`);
+        throw new Error(`Line range ${startLine}-${endLine} out of range (1-${lines.length})`);
       }
       return lines.slice(startLine - 1, endLine).join('\n');
     }
@@ -294,37 +59,265 @@ export function extractFromStructuredText(
 }
 
 /**
- * Create a helper object for easier field access by index/line
+ * Resolve a pointer in object claim data.
+ * Supports JSON paths, StructuredText paths, and combined paths.
+ * 
+ * Pointer formats:
+ * - JSON field: "/field/subfield"
+ * - StructuredText: "line:5", "char:10-20", "lines:1-3"
+ * - Combined: "/field/subfield#line:5" (JSON path then StructuredText pointer)
+ * 
+ * @param data - The object claim data (JSON object or StructuredText)
+ * @param pointer - The pointer string
+ * @returns The resolved value
  */
-export function createStructuredTextAccessor(data: StructuredTextData) {
-  return {
-    /** Get field by index (0-based) */
-    getByIndex(index: number): StructuredTextField | undefined {
-      return data.fields[index];
-    },
+export function resolveObjectPointer(data: Record<string, unknown> | StructuredTextData, pointer: string): unknown {
+  // Check if pointer contains both JSON path and StructuredText pointer
+  const hashIndex = pointer.indexOf('#');
+  
+  if (hashIndex !== -1) {
+    // Combined pointer: "/field#line:5"
+    const jsonPath = pointer.substring(0, hashIndex);
+    const structuredTextPointer = pointer.substring(hashIndex + 1);
+    
+    // First resolve the JSON path
+    const intermediate = resolveJsonPath(data, jsonPath);
+    
+    // Then resolve the StructuredText pointer on the intermediate value
+    if (isStructuredTextData(intermediate)) {
+      return extractFromStructuredText(intermediate, structuredTextPointer);
+    } else {
+      throw new Error(`Field at "${jsonPath}" is not StructuredText data`);
+    }
+  } else if (pointer.startsWith('/')) {
+    // Pure JSON path
+    return resolveJsonPath(data, pointer);
+  } else if (pointer.includes(':')) {
+    // Pure StructuredText pointer
+    if (isStructuredTextData(data)) {
+      return extractFromStructuredText(data, pointer);
+    } else {
+      throw new Error('Data is not StructuredText format');
+    }
+  } else {
+    throw new Error(`Invalid pointer format: "${pointer}"`);
+  }
+}
 
-    /** Get field by line number (1-based) */
-    getByLine(lineNum: number): StructuredTextField | undefined {
-      return data.fields.find(f => f.position.line === lineNum);
-    },
-
-    /** Get all fields */
-    getAllFields(): StructuredTextField[] {
-      return data.fields;
-    },
-
-    /** Get raw text */
-    getRaw(): string {
-      return data.raw;
-    },
-
-    /** Get line by number (1-based) */
-    getLine(lineNum: number): string {
-      const lines = data.raw.split('\n');
-      if (lineNum < 1 || lineNum > lines.length) {
-        throw new Error(`Line ${lineNum} out of range`);
+/**
+ * Parse structured key-value table format into array of objects
+ * 
+ * Format:
+ * Key1: Value1
+ * Key2: Value2
+ * 
+ * Key1: Value3
+ * Key2: Value4
+ * 
+ * Becomes:
+ * [
+ *   { "Key1": "Value1", "Key2": "Value2" },
+ *   { "Key1": "Value3", "Key2": "Value4" }
+ * ]
+ */
+function parseTableFormat(text: string): any[] {
+  const records: any[] = [];
+  let currentRecord: Record<string, string> = {};
+  
+  const lines = text.split('\n');
+  
+  for (const line of lines) {
+    const trimmed = line.trim();
+    
+    // Empty line signals end of current record
+    if (trimmed === '') {
+      if (Object.keys(currentRecord).length > 0) {
+        records.push(currentRecord);
+        currentRecord = {};
       }
-      return lines[lineNum - 1];
-    },
-  };
+      continue;
+    }
+    
+    // Parse "Key: Value" format
+    const colonIndex = trimmed.indexOf(':');
+    if (colonIndex === -1) {
+      // Skip lines without colons
+      continue;
+    }
+    
+    const key = trimmed.substring(0, colonIndex).trim();
+    const value = trimmed.substring(colonIndex + 1).trim();
+    
+    currentRecord[key] = value;
+  }
+  
+  // Don't forget the last record if file doesn't end with blank line
+  if (Object.keys(currentRecord).length > 0) {
+    records.push(currentRecord);
+  }
+  
+  return records;
+}
+
+/**
+ * Transformation functions that can be applied to field values
+ */
+const TRANSFORMATIONS: Record<string, (value: any) => any> = {
+  parseJson: (value: any): any => {
+    if (typeof value !== 'string') {
+      throw new Error('parseJson requires a string value');
+    }
+    try {
+      return JSON.parse(value);
+    } catch (error) {
+      throw new Error(`Failed to parse JSON: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  },
+  
+  decodeBase64: (value: any): any => {
+    if (typeof value !== 'string') {
+      throw new Error('decodeBase64 requires a string value');
+    }
+    try {
+      let decoded: string;
+      
+      // Try browser/modern Node.js atob first, fall back to Buffer for older Node.js/CRE
+      if (typeof atob !== 'undefined') {
+        // Browser or Node.js 16+
+        decoded = atob(value);
+        // Convert to UTF-8 (atob returns a binary string)
+        decoded = decodeURIComponent(escape(decoded));
+      } else if (typeof Buffer !== 'undefined') {
+        // Node.js with Buffer available (CRE environment)
+        decoded = Buffer.from(value, 'base64').toString('utf-8');
+      } else {
+        throw new Error('No base64 decoder available (neither atob nor Buffer)');
+      }
+      
+      // Try to parse as JSON, fall back to string if it fails
+      try {
+        return JSON.parse(decoded);
+      } catch {
+        return decoded;
+      }
+    } catch (error) {
+      throw new Error(`Failed to decode base64: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  },
+  
+  parseTable: (value: any): any => {
+    if (typeof value !== 'string') {
+      throw new Error('parseTable requires a string value');
+    }
+    try {
+      return parseTableFormat(value);
+    } catch (error) {
+      throw new Error(`Failed to parse table: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  },
+};
+
+/**
+ * Parse a transformation function from a path part
+ * Format: "@functionName(fieldName)" or "@functionName(.)" where . means current value
+ * Returns: { function: 'functionName', field: 'fieldName' } or null if not a transformation
+ */
+function parseTransformation(part: string): { function: string; field: string } | null {
+  if (!part.startsWith('@')) {
+    return null;
+  }
+  
+  const match = part.match(/^@(\w+)\(([.\w]+)\)$/);
+  if (!match) {
+    throw new Error(`Invalid transformation format: "${part}". Expected format: @functionName(fieldName) or @functionName(.)`);
+  }
+  
+  const [, functionName, fieldName] = match;
+  
+  if (!TRANSFORMATIONS[functionName]) {
+    throw new Error(`Unknown transformation function: ${functionName}`);
+  }
+  
+  return { function: functionName, field: fieldName };
+}
+
+/**
+ * Resolve a JSON path in data
+ * Format: "/field/subfield/array/0"
+ * Supports transformations: "/field/@decodeBase64(encodedField)/subfield"
+ */
+function resolveJsonPath(data: Record<string, unknown> | StructuredTextData, path: string): unknown {
+  if (!path.startsWith('/')) {
+    throw new Error('JSON path must start with /');
+  }
+  
+  // Remove leading slash and split
+  const parts = path.substring(1).split('/').filter(p => p !== '');
+  
+  if (parts.length === 0) {
+    return data;
+  }
+  
+  let current: any = data;
+  
+  for (const part of parts) {
+    if (current === null || current === undefined) {
+      throw new Error(`Cannot resolve path "${path}": intermediate value is null/undefined`);
+    }
+    
+    // Check if this is a transformation function FIRST (before type checking)
+    // because transformations can operate on any type (strings, objects, etc.)
+    const transformation = parseTransformation(part);
+    if (transformation) {
+      // Apply transformation to the specified field or current value
+      let valueToTransform: any;
+      
+      if (transformation.field === '.') {
+        // Apply to current value
+        valueToTransform = current;
+      } else {
+        // Apply to a specific field (requires current to be an object)
+        if (typeof current !== 'object') {
+          throw new Error(`Cannot access field "${transformation.field}" on non-object value (type: ${typeof current})`);
+        }
+        valueToTransform = current[transformation.field];
+        if (valueToTransform === undefined) {
+          throw new Error(`Field "${transformation.field}" not found for transformation @${transformation.function}`);
+        }
+      }
+      
+      const transformFn = TRANSFORMATIONS[transformation.function];
+      current = transformFn(valueToTransform);
+      continue;
+    }
+    
+    // For regular path navigation, current must be an object
+    if (typeof current !== 'object') {
+      throw new Error(`Cannot resolve path "${path}": intermediate value is not an object (type: ${typeof current})`);
+    }
+    
+    // Handle array indices
+    if (Array.isArray(current)) {
+      const index = parseInt(part, 10);
+      if (isNaN(index)) {
+        throw new Error(`Cannot use "${part}" as array index`);
+      }
+      current = current[index];
+    } else {
+      current = current[part];
+    }
+    
+    if (current === undefined) {
+      throw new Error(`Path "${path}" not found in data`);
+    }
+  }
+  
+  return current;
+}
+
+/**
+ * Type guard to check if value is StructuredTextData (plain string)
+ */
+function isStructuredTextData(value: unknown): value is StructuredTextData {
+  return typeof value === 'string';
 }

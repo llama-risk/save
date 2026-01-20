@@ -24,6 +24,27 @@ function stripHexPrefix(hex: string): string {
 }
 
 /**
+ * Generate a UUID v4 (random UUID)
+ * WASM-compatible implementation using Math.random()
+ */
+export function randomUUID(): string {
+  // Generate 16 random bytes using Math.random()
+  const bytes = new Uint8Array(16);
+  for (let i = 0; i < 16; i++) {
+    bytes[i] = Math.floor(Math.random() * 256);
+  }
+  
+  // Set version (4) and variant bits according to RFC 4122
+  bytes[6] = (bytes[6] & 0x0f) | 0x40; // Version 4
+  bytes[8] = (bytes[8] & 0x3f) | 0x80; // Variant 10
+  
+  const hex = bytesToHex(bytes);
+  
+  // Format as UUID: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+/**
  * Generate a new ECDSA key pair
  * @returns Object with private key and public key in hex format
  */
@@ -101,12 +122,13 @@ export function verify(
 }
 
 /**
- * Serialize data to a canonical JSON string for signing
+ * Serialize data to a canonical JSON string for signing.
+ * Deep-sorts all object keys for deterministic output.
  * @param data - Data to serialize
  * @returns Canonical JSON string
  */
 export function canonicalize(data: unknown): string {
-  return JSON.stringify(data, Object.keys(data as object).sort());
+  return JSON.stringify(sortObjectKeys(data));
 }
 
 /**

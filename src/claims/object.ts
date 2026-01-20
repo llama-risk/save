@@ -3,25 +3,31 @@
  * 
  * Object claims are proven data containers that other claims can reference.
  * They are ALWAYS leaf nodes in the DAG:
- * - MUST have inline data (JSON or structured text)
+ * - MUST have inline data (JSON, StructuredText, or mixed)
  * - MUST have a proof
  * - CANNOT have aggregation
- * - CANNOT contain pointers
+ * - CANNOT contain claim pointers as values
+ * 
+ * Data formats:
+ * - Pure JSON: format='json', data=any JSON-serializable value
+ * - Pure StructuredText: format='structured-text', data=StructuredTextData
+ * - Mixed: format='json', data can contain StructuredTextData as field values
+ * 
+ * Pointer formats for referencing data:
+ * - JSON field: "/field/subfield"
+ * - StructuredText: "line:5", "char:10-20", "lines:1-3"
+ * - Combined: "/field#line:5" (JSON path then StructuredText pointer)
  */
 
-import type { ClaimId, Timestamp } from '../types/common.js';
+import type { ClaimId } from '../types/common.js';
 import type { ObjectClaimData } from '../types/claim.js';
 import type { ProofData } from '../types/proof.js';
 import type {
   ObjectClaimFormat,
   StructuredTextData,
-  StructuredTextTemplate,
 } from '../types/object-format.js';
 import {
-  parseStructuredText,
-  validateStructuredText,
-  extractFromStructuredText,
-  createStructuredTextAccessor,
+  resolveObjectPointer,
 } from './structured-text.js';
 
 /** Options for creating an object claim with JSON data */
@@ -30,16 +36,11 @@ export interface ObjectClaimOptions {
   id: ClaimId;
   /** Format (defaults to 'json') */
   format?: 'json';
-  /** Arbitrary JSON data */
+  /** JSON data (can contain StructuredTextData fields for mixed data) */
   data: Record<string, unknown>;
-  /** Schema ID for validation (required) */
-  schemaId: string;
-  /** Hash of the schema for version pinning (required) */
-  schemaHash: string;
+  // TODO: Add schemaId and schemaHash for validation and version pinning
   /** Human-readable description */
   description?: string;
-  /** Timestamp (defaults to current time) */
-  timestamp?: Timestamp;
   /** Proof attesting to this data (required) */
   proof: ProofData;
 }
@@ -50,18 +51,11 @@ export interface StructuredTextClaimOptions {
   id: ClaimId;
   /** Format must be 'structured-text' */
   format: 'structured-text';
-  /** Raw text content to parse */
-  rawText: string;
-  /** Template for validation */
-  template: StructuredTextTemplate;
-  /** Schema ID for validation (required) */
-  schemaId: string;
-  /** Hash of the schema for version pinning (required) */
-  schemaHash: string;
+  /** Plain text content */
+  data: string;
+  // TODO: Add schemaId and schemaHash for validation and version pinning
   /** Human-readable description */
   description?: string;
-  /** Timestamp (defaults to current time) */
-  timestamp?: Timestamp;
   /** Proof attesting to this data (required) */
   proof: ProofData;
 }
@@ -76,36 +70,20 @@ export class ObjectClaim {
   private readonly _id: ClaimId;
   private readonly _format: ObjectClaimFormat;
   private readonly _data: Record<string, unknown> | StructuredTextData;
-  private readonly _schemaId: string;
-  private readonly _schemaHash: string;
+  // TODO: Add _schemaId and _schemaHash for validation and version pinning
   private readonly _description?: string;
-  private readonly _timestamp: Timestamp;
   private readonly _proof: ProofData;
 
   constructor(options: ObjectClaimOptions | StructuredTextClaimOptions) {
     this._id = options.id;
-    this._schemaId = options.schemaId;
-    this._schemaHash = options.schemaHash;
     this._description = options.description;
-    this._timestamp = options.timestamp ?? new Date().toISOString();
     this._proof = options.proof;
 
     // Handle different formats
     if (options.format === 'structured-text') {
-      // Parse and validate structured text
-      const parsed = parseStructuredText(
-        options.rawText,
-        options.template
-      );
-
-      const validation = validateStructuredText(parsed, options.template);
-      if (!validation.valid) {
-        const errors = validation.errors.map(e => `${e.field}: ${e.message}`).join(', ');
-        throw new Error(`Structured text validation failed: ${errors}`);
-      }
-
+      // Structured text is just plain text
       this._format = 'structured-text';
-      this._data = parsed;
+      this._data = options.data;
     } else {
       // JSON format (default)
       this._format = 'json';
@@ -120,15 +98,9 @@ export class ObjectClaim {
    * Validate that this is a proper leaf node (no aggregations or pointers)
    */
   private validateLeafNode(): void {
-    // Object claims cannot contain pointers as values
-    // This is a basic check - more thorough validation would recursively check all values
-    if (this._format === 'json') {
-      const dataStr = JSON.stringify(this._data);
-      if (dataStr.includes('#/')) {
-        console.warn(`Object claim ${this._id} may contain pointer-like strings. Object claims should not reference other claims.`);
-      }
-    }
-    // Structured text is already validated in constructor
+    // Object claims are always leaf nodes - no runtime validation needed.
+    // Pointer-like substrings (e.g. "#/") in data values are normal
+    // (URLs, email headers, etc.) and don't indicate actual claim pointers.
   }
 
   /** Get claim ID */
@@ -146,24 +118,11 @@ export class ObjectClaim {
     return this._data;
   }
 
-  /** Get schema ID */
-  get schemaId(): string {
-    return this._schemaId;
-  }
-
-  /** Get schema hash */
-  get schemaHash(): string {
-    return this._schemaHash;
-  }
+  // TODO: Add schemaId and schemaHash getters for validation and version pinning
 
   /** Get description */
   get description(): string | undefined {
     return this._description;
-  }
-
-  /** Get timestamp */
-  get timestamp(): Timestamp {
-    return this._timestamp;
   }
 
   /** Get proof */
@@ -196,9 +155,9 @@ export class ObjectClaim {
     return undefined;
   }
 
-  /** Object claims are not inline in the numeric claim sense (different structure) */
+  /** Object claims are always inline (they contain their own data and proof) */
   get isInline(): boolean {
-    return false;
+    return true;
   }
 
   /** Object claims are not source-backed */
@@ -226,25 +185,40 @@ export class ObjectClaim {
   }
 
   /**
-   * Get structured text accessor (only for structured text claims)
+   * Extract value using a pointer.
+   * 
+   * Supported pointer formats:
+   * - JSON field: "/field/subfield" or "/array/0"
+   * - StructuredText: "line:5", "char:10-20", "lines:1-3"
+   * - Combined: "/field#line:5" (JSON path then StructuredText pointer)
+   * 
+   * Examples:
+   * - extract("/email") - Get email field from JSON
+   * - extract("line:3") - Get line 3 from StructuredText
+   * - extract("/emailBody#line:2") - Get line 2 from StructuredText in emailBody field
+   * 
+   * @param pointer - The pointer string
+   * @returns The extracted value
    */
-  getStructuredTextAccessor() {
-    if (this._format !== 'structured-text') {
-      throw new Error('Cannot get structured text accessor for non-structured-text claim');
-    }
-    return createStructuredTextAccessor(this._data as StructuredTextData);
+  extract(pointer: string): unknown {
+    return resolveObjectPointer(this._data, pointer);
   }
 
   /**
-   * Extract value using a pointer (structured text only)
-   * Supported formats: line:N, char:START-END, lines:START-END
+   * Resolve a pointer within this claim's data
+   * 
+   * @param pointer - JSON pointer path, optionally with transformations and StructuredText selectors
+   * @returns The resolved value
+   * 
+   * @example
+   * ```typescript
+   * const value = claim.resolve('/@parseTable(snippet)/0/Token');
+   * const decoded = claim.resolve('/@decodeBase64(data)/field');
+   * const char = claim.resolve('/field#char:0-10');
+   * ```
    */
-  extract(pointer: string): unknown {
-    if (this._format === 'structured-text') {
-      return extractFromStructuredText(this._data as StructuredTextData, pointer);
-    } else {
-      throw new Error('Extract only supported for structured-text format. For JSON, access data directly.');
-    }
+  resolve(pointer: string): unknown {
+    return resolveObjectPointer(this._data, pointer);
   }
 
   /**
@@ -253,12 +227,11 @@ export class ObjectClaim {
   toData(): ObjectClaimData {
     const claimData: ObjectClaimData = {
       id: this._id,
-      type: 'object',
+      claimType: 'inline',
+      dataType: 'object',
       format: this._format,
       data: this._data,
-      timestamp: this._timestamp,
-      schemaId: this._schemaId,
-      schemaHash: this._schemaHash,
+      // TODO: Add schemaId and schemaHash
       proof: this._proof,
     };
 

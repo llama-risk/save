@@ -9,13 +9,14 @@ import type {
   UnsignedAttestationData,
   Signature,
 } from '../types/index.js';
+import { assertHexString } from '../types/common.js';
 import { ClaimDAG } from '../dag/claim-dag.js';
-import { NumericClaim, ObjectClaim } from '../claims/index.js';
-import { sign, hashObject, getPublicKey } from '../crypto/ecdsa.js';
+import { NumericClaim, ObjectClaim, StringClaim } from '../claims/index.js';
+import { sign, hashObject, getPublicKey, randomUUID } from '../crypto/ecdsa.js';
 import { GPOR_VERSION, GPOR_SCHEMA } from '../version.js';
 
 /** Supported claim types */
-type Claim = NumericClaim | ObjectClaim;
+type Claim = NumericClaim | ObjectClaim | StringClaim;
 
 /** Options for initializing the attestation builder */
 export interface AttestationBuilderOptions {
@@ -25,6 +26,8 @@ export interface AttestationBuilderOptions {
   publicKeySource?: string;
   /** Expiration timestamp */
   expiresAt?: string;
+  /** POR ID this attestation is related to */
+  porId?: string;
 }
 
 /**
@@ -42,12 +45,14 @@ export class AttestationBuilder {
   private readonly issuer: Omit<Issuer, 'publicKey'>;
   private readonly publicKeySource?: string;
   private readonly expiresAt?: string;
+  private readonly porId?: string;
   private readonly dag: ClaimDAG;
 
   constructor(options: AttestationBuilderOptions) {
     this.issuer = options.issuer;
     this.publicKeySource = options.publicKeySource;
     this.expiresAt = options.expiresAt;
+    this.porId = options.porId;
     this.dag = new ClaimDAG();
   }
 
@@ -83,20 +88,17 @@ export class AttestationBuilder {
 
   /**
    * Build the unsigned attestation data
-   * Resolves all composite claims and prepares for signing
+   * All claims are already resolved incrementally as they were added to the DAG
    */
   private buildUnsigned(publicKey: HexString): UnsignedAttestationData {
-    // Resolve all claims (including source-backed claims from object claims)
-    this.dag.resolve();
-
     const claims = this.dag.toClaimData();
 
     if (claims.length === 0) {
       throw new Error('Attestation must contain at least one claim');
     }
 
-    const timestamp = new Date().toISOString();
-    const attestationId = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    const attestationId = randomUUID();
 
     const unsigned: UnsignedAttestationData = {
       metadata: {
@@ -104,11 +106,12 @@ export class AttestationBuilder {
         schema: GPOR_SCHEMA,
         issuer: {
           ...this.issuer,
-          publicKey,
+          publicKey: publicKey,
         },
-        timestamp,
+        createdAt: createdAt,
         expiresAt: this.expiresAt,
-        attestationId,
+        attestationId: attestationId,
+        porId: this.porId,
       },
       claims,
     };
@@ -135,7 +138,7 @@ export class AttestationBuilder {
 
     const signature: Signature = {
       algorithm: 'ECDSA_secp256k1',
-      publicKey,
+      publicKey: publicKey,
       publicKeySource: this.publicKeySource,
       signature: signatureValue,
       signedData: signedDataHash,
@@ -168,9 +171,9 @@ export class Attestation {
     return this.data.metadata.issuer;
   }
 
-  /** Get timestamp */
-  get timestamp(): string {
-    return this.data.metadata.timestamp;
+  /** Get creation timestamp */
+  get createdAt(): string {
+    return this.data.metadata.createdAt;
   }
 
   /** Get expiration timestamp */
@@ -218,7 +221,39 @@ export class Attestation {
    * @param json - JSON string
    */
   static fromJSON(json: string): Attestation {
-    const data = JSON.parse(json) as AttestationData;
-    return new Attestation(data);
+    const data = JSON.parse(json);
+    
+    // Validate required top-level fields
+    if (!data || typeof data !== 'object') {
+      throw new Error('Invalid attestation: not an object');
+    }
+    if (!data.metadata || typeof data.metadata !== 'object') {
+      throw new Error('Invalid attestation: missing or invalid metadata');
+    }
+    if (!Array.isArray(data.claims)) {
+      throw new Error('Invalid attestation: claims must be an array');
+    }
+    if (!data.signature || typeof data.signature !== 'object') {
+      throw new Error('Invalid attestation: missing or invalid signature');
+    }
+    
+    // Validate metadata required fields
+    if (!data.metadata.id || typeof data.metadata.id !== 'string') {
+      throw new Error('Invalid attestation: metadata.id must be a string');
+    }
+    if (!data.metadata.createdAt || typeof data.metadata.createdAt !== 'string') {
+      throw new Error('Invalid attestation: metadata.createdAt must be a string');
+    }
+    
+    // Validate signature hex strings
+    try {
+      assertHexString(data.signature.publicKey, 'signature.publicKey');
+      assertHexString(data.signature.signature, 'signature.signature');
+      assertHexString(data.signature.signedData, 'signature.signedData');
+    } catch (error) {
+      throw new Error(`Invalid attestation: ${error instanceof Error ? error.message : 'signature validation failed'}`);
+    }
+    
+    return new Attestation(data as AttestationData);
   }
 }

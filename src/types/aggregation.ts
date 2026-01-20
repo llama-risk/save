@@ -1,17 +1,17 @@
 /**
  * Aggregation types for GPOR
- * 
+ *
  * Aggregations define how composite claims derive their values
  * from sub-claims and other aggregations. Supports nested/composite
  * aggregation expressions.
- * 
+ *
  * @example
  * // Simple: sum of two claims
  * { function: 'sum', operands: ['claimA', 'claimB'] }
- * 
+ *
  * // Nested: claimA + (claimB - claimC)
- * { 
- *   function: 'sum', 
+ * {
+ *   function: 'sum',
  *   operands: [
  *     'claimA',
  *     { function: 'subtract', operands: ['claimB', 'claimC'] }
@@ -34,7 +34,7 @@ export type AggregationOperand = ClaimId | NumericAggregation;
 
 /**
  * Sum aggregation
- * 
+ *
  * Computes: value = operand1 + operand2 + ...
  * Each operand can be a claim ID or nested aggregation.
  */
@@ -45,7 +45,7 @@ export interface SumAggregation {
 
 /**
  * Subtraction aggregation
- * 
+ *
  * Computes: value = operand1 - operand2 - operand3 - ...
  * The first operand is the minuend, rest are subtrahends.
  * Each operand can be a claim ID or nested aggregation.
@@ -58,7 +58,11 @@ export interface SubtractAggregation {
 /** Union of all numeric aggregation types */
 export type NumericAggregation = SumAggregation | SubtractAggregation;
 
-/** Union of all aggregation types */
+/**
+ * Union of all aggregation types.
+ * Currently numeric-only. To support other data types (e.g., string concat),
+ * add a new aggregation interface and include it in this union.
+ */
 export type Aggregation = NumericAggregation;
 
 /** Type guard to check if an operand is a claim ID (string) */
@@ -82,18 +86,21 @@ export function isSubtractAggregation(agg: Aggregation): agg is SubtractAggregat
 }
 
 /**
- * Extract all claim IDs referenced in an aggregation (including nested ones)
+ * Extract all unique claim IDs referenced in an aggregation (including nested ones)
  */
 export function getReferencedClaimIds(aggregation: Aggregation): ClaimId[] {
-  const claimIds: ClaimId[] = [];
+  const claimIds = new Set<ClaimId>();
   
-  for (const operand of aggregation.operands) {
-    if (isClaimReference(operand)) {
-      claimIds.push(operand);
-    } else {
-      claimIds.push(...getReferencedClaimIds(operand));
+  const collect = (agg: Aggregation): void => {
+    for (const operand of agg.operands) {
+      if (isClaimReference(operand)) {
+        claimIds.add(operand);
+      } else {
+        collect(operand);
+      }
     }
-  }
+  };
   
-  return claimIds;
+  collect(aggregation);
+  return Array.from(claimIds);
 }

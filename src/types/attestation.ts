@@ -1,9 +1,9 @@
 /**
  * Attestation types for GPOR
- * 
+ *
  * An Attestation is a cryptographically signed document containing
  * one or more Claims about verifiable facts.
- * 
+ *
  * Claims of type "object" serve as proven data containers that
  * other claims can reference via pointers.
  */
@@ -20,11 +20,13 @@ export interface AttestationMetadata {
   /** Information about the attestation issuer */
   issuer: Issuer;
   /** When the attestation was created */
-  timestamp: Timestamp;
+  createdAt: Timestamp;
   /** When the attestation expires (optional) */
   expiresAt?: Timestamp;
   /** Unique identifier for this attestation */
   attestationId: string;
+  /** POR ID this attestation is related to (for on-chain registration) */
+  porId?: string;
 }
 
 /** Complete attestation document */

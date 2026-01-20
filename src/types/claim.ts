@@ -12,6 +12,7 @@
 import type { ClaimId, Timestamp, HexString } from './common.js';
 import type { ProofData } from './proof.js';
 import type { Aggregation } from './aggregation.js';
+import type { ObjectClaimFormat, StructuredTextData } from './object-format.js';
 
 /** Supported claim types */
 export type ClaimType = 'numeric' | 'object';
@@ -132,7 +133,7 @@ export interface NumericClaimData {
  * Object claim data as stored in an attestation.
  * 
  * Object claims are ALWAYS leaf nodes:
- * - MUST have inline data (arbitrary JSON object)
+ * - MUST have inline data (JSON object or structured text)
  * - MUST have a proof
  * - MUST have schemaId and schemaHash for security
  * - CANNOT have aggregation
@@ -145,8 +146,10 @@ export interface ObjectClaimData {
   id: ClaimId;
   /** Type of the claim */
   type: 'object';
-  /** Arbitrary JSON data */
-  data: Record<string, unknown>;
+  /** Format of the data (json or structured-text) */
+  format: ObjectClaimFormat;
+  /** Data: JSON object or structured text */
+  data: Record<string, unknown> | StructuredTextData;
   /** When the claim was made */
   timestamp: Timestamp;
   /** Schema ID for validation (required) */

@@ -5,11 +5,12 @@
  * topological resolution of composite claims.
  */
 
-import type { ClaimId, ClaimData, NumericData, ObjectClaimData } from '../types/index.js';
+import type { ClaimId, ClaimData, NumericData, ObjectClaimData, StructuredTextData } from '../types/index.js';
 import { NumericClaim } from '../claims/numeric.js';
 import { ObjectClaim } from '../claims/object.js';
 import { executeNumericAggregation } from '../aggregation/numeric.js';
 import { isClaimPointer, isObjectClaim } from '../types/claim.js';
+import { extractFromStructuredText } from '../claims/structured-text.js';
 
 /** Union type for all claim types */
 type Claim = NumericClaim | ObjectClaim;
@@ -186,15 +187,17 @@ export class ClaimDAG {
 
   /**
    * Resolve a pointer string to numeric data from an object claim
-   * @param pointer - Pointer string in format "claimId#/json/pointer/path"
+   * @param pointer - Pointer string in format:
+   *   - JSON: "claimId#/json/pointer/path"
+   *   - Structured text: "claimId#line:N", "claimId#char:START-END", "claimId#lines:START-END"
    * @param objectClaimMap - Map of object claim IDs to ObjectClaim instances
    * @returns The resolved NumericData
    */
   private resolvePointer(pointer: string, objectClaimMap: Map<string, ObjectClaim>): NumericData {
-    const [claimId, jsonPath] = pointer.split('#');
+    const [claimId, pointerPath] = pointer.split('#');
     
-    if (!claimId || !jsonPath) {
-      throw new Error(`Invalid pointer format: ${pointer}. Expected "claimId#/json/path"`);
+    if (!claimId || !pointerPath) {
+      throw new Error(`Invalid pointer format: ${pointer}. Expected "claimId#path"`);
     }
 
     const objectClaim = objectClaimMap.get(claimId);
@@ -202,22 +205,85 @@ export class ClaimDAG {
       throw new Error(`Object claim ${claimId} not found for pointer ${pointer}`);
     }
 
-    // Parse JSON pointer (RFC 6901)
-    const value = this.getValueByJsonPointer(objectClaim.data, jsonPath);
+    // Dispatch to appropriate resolver based on pointer type
+    if (pointerPath.startsWith('/')) {
+      return this.resolveJsonPointer(objectClaim, pointerPath, pointer);
+    } else {
+      return this.resolveStructuredTextPointer(objectClaim, pointerPath, pointer);
+    }
+  }
+
+  /**
+   * Resolve a JSON Pointer (RFC 6901) to numeric data
+   * @param objectClaim - The object claim containing the data
+   * @param pointerPath - JSON Pointer path (e.g., "/accounts/0/balance")
+   * @param fullPointer - Full pointer string for error messages
+   * @returns The resolved NumericData
+   */
+  private resolveJsonPointer(
+    objectClaim: ObjectClaim,
+    pointerPath: string,
+    fullPointer: string
+  ): NumericData {
+    const value = this.getValueByJsonPointer(objectClaim.data, pointerPath);
     
     if (typeof value !== 'object' || value === null) {
-      throw new Error(`Pointer ${pointer} does not resolve to an object`);
+      throw new Error(`Pointer ${fullPointer} does not resolve to an object`);
     }
 
     const numericData = value as any;
     if (typeof numericData.value !== 'number' || typeof numericData.unit !== 'string') {
-      throw new Error(`Pointer ${pointer} does not resolve to valid NumericData (missing value or unit)`);
+      throw new Error(`Pointer ${fullPointer} does not resolve to valid NumericData (missing value or unit)`);
     }
 
     return {
       value: numericData.value,
       unit: numericData.unit,
       asset: numericData.asset
+    };
+  }
+
+  /**
+   * Resolve a structured text pointer to numeric data
+   * @param objectClaim - The object claim containing structured text
+   * @param pointerPath - Structured text pointer (e.g., "line:4", "char:10-20", "lines:4-6")
+   * @param fullPointer - Full pointer string for error messages
+   * @returns The resolved NumericData
+   */
+  private resolveStructuredTextPointer(
+    objectClaim: ObjectClaim,
+    pointerPath: string,
+    fullPointer: string
+  ): NumericData {
+    if (objectClaim.format !== 'structured-text') {
+      throw new Error(`Structured text pointer used on non-structured-text claim: ${fullPointer}`);
+    }
+
+    const structData = objectClaim.data as StructuredTextData;
+    const lineContent = extractFromStructuredText(structData, pointerPath) as string;
+    
+    // Parse the line to extract numeric value
+    // Expected format: "Key: Value"
+    const colonIndex = lineContent.indexOf(':');
+    if (colonIndex === -1) {
+      throw new Error(`Cannot parse value from line: ${lineContent}`);
+    }
+
+    const valueStr = lineContent.substring(colonIndex + 1).trim();
+    
+    // Remove commas and parse as number
+    const cleanedValue = valueStr.replace(/,/g, '');
+    const numericValue = parseFloat(cleanedValue);
+    
+    if (isNaN(numericValue)) {
+      throw new Error(`Cannot parse numeric value from: ${valueStr}`);
+    }
+
+    // For structured text, we assume USD as default unit
+    // In a real implementation, you might want to parse this from the text as well
+    return {
+      value: numericValue,
+      unit: 'USD',
     };
   }
 

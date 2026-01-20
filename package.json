@@ -15,6 +15,8 @@
     "build": "tsc",
     "dev": "tsc --watch",
     "example": "tsx examples/basic-attestation.ts",
+    "example:nav": "tsx examples/structured-text-nav.ts",
+    "example:text": "npm run build && node examples/test-structured-text.mjs",
     "clean": "rm -rf dist"
   },
   "keywords": [

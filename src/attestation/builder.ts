@@ -10,12 +10,12 @@ import type {
   Signature,
 } from '../types/index.js';
 import { ClaimDAG } from '../dag/claim-dag.js';
-import { NumericClaim } from '../claims/index.js';
+import { NumericClaim, ObjectClaim } from '../claims/index.js';
 import { sign, hashObject, getPublicKey } from '../crypto/ecdsa.js';
 import { GPOR_VERSION, GPOR_SCHEMA } from '../version.js';
 
-/** Unique claim type for now*/
-type Claim = NumericClaim;
+/** Supported claim types */
+type Claim = NumericClaim | ObjectClaim;
 
 /** Options for initializing the attestation builder */
 export interface AttestationBuilderOptions {

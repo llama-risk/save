@@ -16,6 +16,10 @@ export {
   NumericClaim,
   createNumericClaim,
   ObjectClaim,
+  parseStructuredText,
+  validateStructuredText,
+  extractFromStructuredText,
+  createStructuredTextAccessor,
 } from './claims/index.js';
 export type {
   CreateNumericClaimOptions,
@@ -23,6 +27,7 @@ export type {
   SourceBackedNumericClaimOptions,
   AggregatedNumericClaimOptions,
   ObjectClaimOptions,
+  StructuredTextClaimOptions,
 } from './claims/index.js';
 
 // Proof utilities

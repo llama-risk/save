@@ -4,11 +4,6 @@ out = "out"
 libs = ["lib"]
 solc_version = "0.8.33"
 
-# Remappings for OpenZeppelin
-remappings = [
-    "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/"
-]
-
 # Ignore errors from certora test harnesses
 ignored_error_codes = [1878, 5574, 6275]
 

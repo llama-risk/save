@@ -1,4 +1,13 @@
 {
+  "lib/chainlink": {
+    "tag": {
+      "name": "v2.32.0",
+      "rev": "7e833a4d423ae32a0e51b15b5dfc288c18cbdae8"
+    }
+  },
+  "lib/chainlink-evm": {
+    "rev": "836ec947271757fa6b297fd6788fe909cdd68fec"
+  },
   "lib/openzeppelin-contracts": {
     "tag": {
       "name": "v5.5.0",

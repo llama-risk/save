@@ -238,8 +238,8 @@ export class Attestation {
     }
     
     // Validate metadata required fields
-    if (!data.metadata.id || typeof data.metadata.id !== 'string') {
-      throw new Error('Invalid attestation: metadata.id must be a string');
+    if (!data.metadata.attestationId || typeof data.metadata.attestationId !== 'string') {
+      throw new Error('Invalid attestation: metadata.attestationId must be a string');
     }
     if (!data.metadata.createdAt || typeof data.metadata.createdAt !== 'string') {
       throw new Error('Invalid attestation: metadata.createdAt must be a string');

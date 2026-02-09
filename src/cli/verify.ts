@@ -19,7 +19,7 @@ import type { AttestationData, Verifier, VerificationData } from '../types/index
 import { verifyAttestation } from '../verification/index.js';
 import { generateKeyPair, getPublicKey } from '../crypto/ecdsa.js';
 
-interface CLIOptions {
+export interface CLIOptions {
   input: string;
   output?: string;
   verifierName?: string;
@@ -41,7 +41,7 @@ interface CLIOptions {
 /**
  * Load environment variables from a .env file
  */
-function loadEnvFile(filePath: string): Record<string, string> {
+export function loadEnvFile(filePath: string): Record<string, string> {
   if (!existsSync(filePath)) {
     throw new Error(`Environment file not found: ${filePath}`);
   }
@@ -79,7 +79,7 @@ function loadEnvFile(filePath: string): Record<string, string> {
 /**
  * Parse command line arguments
  */
-function parseArgs(args: string[]): CLIOptions {
+export function parseArgs(args: string[]): CLIOptions {
   const options: CLIOptions = {
     input: '',
   };
@@ -175,7 +175,7 @@ const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvw
 /**
  * Decode a base58 string to bytes
  */
-function base58Decode(source: string): Uint8Array {
+export function base58Decode(source: string): Uint8Array {
   if (source.length === 0) return new Uint8Array(0);
   
   // Count leading zeros
@@ -234,7 +234,7 @@ function base58Decode(source: string): Uint8Array {
 /**
  * Convert IPFS CID to bytes32 hash
  */
-function ipfsCidToHash(cid: string): string {
+export function ipfsCidToHash(cid: string): string {
   // Decode base58
   const bytes = base58Decode(cid);
   
@@ -624,5 +624,8 @@ async function main() {
   }
 }
 
-// Run CLI
-main();
+// Run CLI only when executed directly (not imported for testing)
+const isDirectExecution = process.argv[1]?.endsWith('verify.ts') || process.argv[1]?.endsWith('verify.js');
+if (isDirectExecution) {
+  main();
+}

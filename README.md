@@ -10,7 +10,7 @@ GPOR enables organizations to create transparent, verifiable proof-of-reserves a
 - **Object claims**: Proven data containers that other claims can reference via JSON Pointers
 - **Multi-party attestations**: Aggregate claims from diverse sources (on-chain balances, custodians, auditors, CEXs, etc.)
 - **Flexible proof system**: Support for signatures, ZK proofs, TEE attestations, workflow proofs, and more
-- **On-chain asset references**: Link claims to specific token balances on specific chains
+- **Onchain asset references**: Link claims to specific token balances on specific chains
 
 📖 **[Read the detailed Claims, Aggregations, and Proofs guide →](CLAIMS.md)**
 
@@ -87,7 +87,9 @@ const balanceClaim = createNumericClaim({
   description: 'Holdings on Ethereum',
 });
 
-const balanceProof = signClaim(balanceClaim, custodianKeys.privateKey, 'Custodian Inc');
+const balanceProof = signClaim(balanceClaim, custodianKeys.privateKey, {
+  signerIdentity: 'Custodian Inc',
+});
 
 const wrappedClaim = NumericClaim.inline({
   claim: balanceClaim,
@@ -97,13 +99,15 @@ const wrappedClaim = NumericClaim.inline({
 // 2. Create an object claim with proven data (many claims can reference this)
 const cexObjectClaim = new ObjectClaim({
   id: 'cex_snapshot',
-  schemaId: 'https://schemas.example.com/cex-snapshot-v1',
-  schemaHash: '0xabc123def456...',
   data: {
     accounts: [{ balance: { value: 500000, unit: 'USDC' } }]
   },
-  timestamp: new Date().toISOString(),
-  proof: { /* proof from custodian */ }
+  description: 'CEX account snapshot',
+  proof: signClaim(
+    { id: 'cex_snapshot', claimType: 'inline', dataType: 'object', data: { /* ... */ } },
+    custodianKeys.privateKey,
+    { signerIdentity: 'CEX Custodian' }
+  )
 });
 
 // 3. Create a source-backed claim (pointer to object claim)
@@ -184,17 +188,32 @@ const totalClaim = NumericClaim.aggregated({
 Object claims are proven data containers that other claims can reference:
 
 ```typescript
+// First, create and sign the object claim content
+const snapshotContent = {
+  id: 'cex_snapshot_001',
+  claimType: 'inline' as const,
+  dataType: 'object' as const,
+  data: {
+    accounts: [
+      { balance: { value: 500000, unit: 'USD' } }
+    ]
+  }
+};
+
+const snapshotProof = signClaim(snapshotContent, custodianKey, {
+  signerIdentity: 'CEX Custodian',
+});
+
+// Then create the ObjectClaim with the proof
 const cexSnapshot = new ObjectClaim({
   id: 'cex_snapshot_001',
-  schemaId: 'https://schemas.example.com/cex-snapshot-v1',
-  schemaHash: '0xabc123def456...',
   data: {
     accounts: [
       { balance: { value: 500000, unit: 'USD' } }
     ]
   },
-  timestamp: '2025-11-14T12:00:00Z',
-  proof: { /* proof object */ }
+  description: 'CEX account snapshot',
+  proof: snapshotProof,
 });
 ```
 
@@ -218,12 +237,15 @@ const proof = signClaim(claim, privateKey, {
 
 // Proof structure:
 // {
+//   proofType: 'signature',
 //   trustModel: 'reputational',
 //   mechanism: 'signature',
 //   algorithm: 'ECDSA_secp256k1',
 //   signerPublicKey: '0x...',
 //   signerIdentity: 'Custodian A',
-//   signature: '0x...'
+//   publicKeySource: 'https://...',
+//   signature: '0x...',
+//   metadata: { createdAt: '...' }
 // }
 ```
 
@@ -233,25 +255,25 @@ Derive values from other claims using aggregation functions:
 
 ```typescript
 // Sum multiple claims
-const totalReserves = NumericClaim.composite({
+const totalReserves = NumericClaim.aggregated({
   id: 'total_reserves',
-  unit: 'USDC',
+  data: { value: 0, unit: 'USDC' }, // Will be computed from aggregation
   description: 'Total reserves across all chains',
   aggregation: sum('eth_balance', 'arb_balance'),
 });
 
 // Subtract claims
-const netPosition = NumericClaim.composite({
+const netPosition = NumericClaim.aggregated({
   id: 'net_position',
-  unit: 'USDC',
+  data: { value: 0, unit: 'USDC' }, // Will be computed from aggregation
   description: 'Net reserves after liabilities',
   aggregation: subtract('total_reserves', 'liabilities'),
 });
 
 // Nested aggregations
-const netInline = NumericClaim.composite({
+const netInline = NumericClaim.aggregated({
   id: 'net_inline',
-  unit: 'USDC',
+  data: { value: 0, unit: 'USDC' }, // Will be computed from aggregation
   aggregation: subtract(
     sum('eth_balance', 'arb_balance'),
     'liabilities'
@@ -288,31 +310,114 @@ await attestation.exportToFile('attestation.json');
 const loaded = await Attestation.fromFile('attestation.json');
 ```
 
+### Verification
+
+Verify attestations programmatically or via CLI:
+
+```typescript
+import { verifyAttestation } from '@gpor/core';
+
+const verification = await verifyAttestation(attestationData, {
+  verifier: {
+    name: 'Auditor Inc',
+    publicKey: verifierPublicKey,
+    identity: '0xVerifier...',
+  },
+  signingKey: verifierPrivateKey,
+});
+
+console.log(verification.summary);
+// {
+//   totalClaims: 8,
+//   validClaims: 8,
+//   invalidClaims: 0,
+//   uncertainClaims: 0,
+//   overallStatus: 'Valid'
+// }
+```
+
+**CLI Tool:**
+
+```bash
+# Verify an attestation
+npx gpor-verify attestation.json
+
+# With options
+npx gpor-verify attestation.json \
+  --output verification.json \
+  --verifier-name "Auditor Inc" \
+  --verbose
+
+# Publish to IPFS and on-chain registry
+npx gpor-verify attestation.json \
+  --publish \
+  --env-file .env \
+  --registry 0x... \
+  --rpc-url https://...
+```
+
 ## API Reference
 
 ### Claim Creation
 
+**Numeric Claims:**
 - `createNumericClaim(options)` - Create a numeric claim content
 - `NumericClaim.inline({ claim, proof })` - Create an inline claim from signed content
-- `NumericClaim.sourceBacked({ id, dataPointer, ... })` - Create a source-backed claim
+- `NumericClaim.sourceBacked({ id, dataPointer, unit?, ... })` - Create a source-backed claim
 - `NumericClaim.aggregated({ id, data, aggregation, ... })` - Create an aggregated claim
 
-### Signing
+**String Claims:**
+- `createStringClaim(options)` - Create a string claim content
+- `StringClaim.inline({ claim, proof })` - Create an inline string claim
+- `StringClaim.sourceBacked({ id, dataPointer, expectedValue?, ... })` - Create a source-backed string claim
 
-- `signClaim(claim, privateKey, signerInfo?)` - Sign a claim
-- `createSignatureProof(claim, privateKey, signerInfo?)` - Create a signature proof
+**Object Claims:**
+- `new ObjectClaim({ id, data, proof, ... })` - Create an object claim (JSON format)
+- `new ObjectClaim({ id, format: 'structured-text', data, proof, ... })` - Create a structured text claim
+
+**Utilities:**
+- `extractFromStructuredText(text, pointer)` - Extract data from plain text using pointers
+- `resolveObjectPointer(data, pointer)` - Resolve JSON pointers with transformations
+
+### Signing & Proofs
+
+- `signClaim(claim, privateKey, options?)` - Sign a claim with ECDSA
+- `createSignatureProof(claim, privateKey, options?)` - Create a signature proof
+- `getClaimSigningData(claim)` - Get canonical signing data for a claim
+- `createVlayerProof(claimContent, vlayerProofData, options?)` - Create a ZK-TLS Notary proof
+- `verifyZkTlsNotaryProof(proof, options?)` - Verify a ZK-TLS Notary proof
 
 ### Aggregation Functions
 
-- `sum(...operands)` - Sum multiple claims
+- `sum(...operands)` - Sum multiple claims or nested aggregations
 - `subtract(minuend, subtrahend)` - Subtract one claim from another
+- `executeNumericAggregation(aggregation, resolver)` - Execute an aggregation with custom resolver
 
 ### Attestation Building
 
+**Builder:**
 - `new AttestationBuilder(options)` - Create a builder
 - `.addClaim(claim)` - Add a claim (chainable)
 - `.addClaims(claims)` - Add multiple claims (chainable)
 - `.sign(privateKey)` - Sign and finalize the attestation
+
+**Attestation Class:**
+- `attestation.toJSON()` - Export to JSON string
+- `attestation.exportToFile(path)` - Export to file
+- `Attestation.fromJSON(json)` - Load from JSON string
+- `Attestation.fromFile(path)` - Load from file
+
+### Verification
+
+- `verifyAttestation(attestation, options)` - Verify an attestation and generate verification document
+- `registerProofVerifier(proofType, verifierFn)` - Register custom proof verifiers
+
+### DAG
+
+- `new ClaimDAG()` - Create a new claim dependency graph
+- `.addClaim(claim)` - Add a claim to the DAG
+- `.getClaim(id)` - Get a claim by ID
+- `.resolveDependencies()` - Resolve all claim dependencies
 
 ### Cryptographic Utilities
 
@@ -322,79 +427,14 @@ const loaded = await Attestation.fromFile('attestation.json');
 - `verify(signature, data, publicKey)` - Verify a signature
 - `hashData(data)` - Hash data using SHA-256
 - `hashObject(obj)` - Hash a JSON object deterministically
+- `randomUUID()` - Generate a random UUID
 
-## Exchange Integrations
+### Exchange Utilities
 
-GPOR includes integrations with cryptocurrency exchanges to fetch balance data for attestations:
-
-### Supported Exchanges
-
-- **OKX** - Trading and funding accounts
-- **Binance** - Spot, margin, and futures accounts
-- **Bybit** - Unified, spot, and funding accounts
-
-### Usage
-
-```typescript
-import { Exchanges } from '@gpor/core';
-
-// OKX
-const okxSnapshot = await Exchanges.OKX.fetchBalanceSnapshot({
-  apiKey: process.env.OKX_API_KEY,
-  apiSecret: process.env.OKX_API_SECRET,
-  passphrase: process.env.OKX_PASSPHRASE,
-});
-
-// Binance
-const binanceSnapshot = await Exchanges.Binance.fetchBalanceSnapshot({
-  apiKey: process.env.BINANCE_API_KEY,
-  apiSecret: process.env.BINANCE_API_SECRET,
-});
-
-// Bybit
-const bybitSnapshot = await Exchanges.Bybit.fetchBalanceSnapshot({
-  apiKey: process.env.BYBIT_API_KEY,
-  apiSecret: process.env.BYBIT_API_SECRET,
-});
-
-// Format for claims
-const claimData = Exchanges.OKX.formatForClaim(okxSnapshot);
-```
-
-See [Exchange Integrations Documentation](src/exchanges/README.md) for detailed API documentation and examples.
-
-## Examples
-
-### Basic Attestation
-
-[`examples/basic-attestation.ts`](examples/basic-attestation.ts) demonstrates:
-
-- Multi-party claim signing
-- Asset references with chain IDs
-- Composite claims with aggregations
-- Attestation building and export
-
-```bash
-npm run example
-```
-
-### Exchange Integrations
-
-- [`examples/okx-balance-attestation.ts`](examples/okx-balance-attestation.ts) - OKX balance attestations
-- [`examples/binance-balance-attestation.ts`](examples/binance-balance-attestation.ts) - Binance balance attestations
-- [`examples/bybit-balance-attestation.ts`](examples/bybit-balance-attestation.ts) - Bybit balance attestations
-
-```bash
-# With real credentials (OKX example)
-export OKX_API_KEY="..." OKX_API_SECRET="..." OKX_PASSPHRASE="..."
-npx tsx examples/okx-balance-attestation.ts
-
-# With mock data (no credentials needed - works for all exchanges)
-npx tsx examples/okx-balance-attestation.ts
-npx tsx examples/binance-balance-attestation.ts
-npx tsx examples/bybit-balance-attestation.ts
-```
+- `Exchanges.Binance.parseAccountSnapshot(data)` - Parse Binance API snapshot
+- `Exchanges.Bybit.parseBybitTableToNav(table)` - Parse Bybit balance table
+- `Exchanges.Okx.parseOkxTableToNav(table)` - Parse OKX balance table
 
 ## License
 
-TODO
+MIT

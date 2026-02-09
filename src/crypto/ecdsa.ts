@@ -121,6 +121,10 @@ export function verify(
   }
 }
 
+// Re-export sortObjectKeys from utils for backward compatibility
+export { sortObjectKeys } from '../utils/sort.js';
+import { sortObjectKeys } from '../utils/sort.js';
+
 /**
  * Serialize data to a canonical JSON string for signing.
  * Deep-sorts all object keys for deterministic output.
@@ -129,30 +133,6 @@ export function verify(
  */
 export function canonicalize(data: unknown): string {
   return JSON.stringify(sortObjectKeys(data));
-}
-
-/**
- * Deep sort object keys for canonical serialization
- * @param obj - Object to sort
- * @returns New object with sorted keys
- */
-export function sortObjectKeys<T>(obj: T): T {
-  if (obj === null || typeof obj !== 'object') {
-    return obj;
-  }
-  
-  if (Array.isArray(obj)) {
-    return obj.map(sortObjectKeys) as T;
-  }
-  
-  const sorted: Record<string, unknown> = {};
-  const keys = Object.keys(obj as object).sort();
-  
-  for (const key of keys) {
-    sorted[key] = sortObjectKeys((obj as Record<string, unknown>)[key]);
-  }
-  
-  return sorted as T;
 }
 
 /**

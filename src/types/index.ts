@@ -8,6 +8,7 @@ export * from './aggregation.js';
 export * from './claim.js';
 export * from './attestation.js';
 export * from './verification.js';
+export type { IClaim } from './iclaim.js';
 
 export type {
   ObjectClaimFormat,

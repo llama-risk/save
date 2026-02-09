@@ -203,6 +203,11 @@ export class StringClaim {
     return isStringData(this._data) && this._proof !== undefined;
   }
 
+  /** String claims are never aggregated */
+  get isAggregated(): boolean {
+    return false;
+  }
+
   /** Whether this claim has an equality constraint */
   get hasEqualityConstraint(): boolean {
     return this._expectedValue !== undefined;

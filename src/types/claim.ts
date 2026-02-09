@@ -13,7 +13,7 @@ import type { ClaimId, HexString } from './common.js';
 import type { ProofData } from './proof.js';
 import type { Aggregation } from './aggregation.js';
 import type { ObjectClaimFormat, StructuredTextData } from './object-format.js';
-import { sortObjectKeys } from '../crypto/ecdsa.js';
+import { sortObjectKeys } from '../utils/sort.js';
 
 /** Supported claim data types */
 export type DataType = 'numeric' | 'string' | 'object';

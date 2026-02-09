@@ -305,7 +305,7 @@ async function pushToIpfs(
     throw new Error(`IPFS upload failed (${response.status} ${response.statusText}): ${errorText}`);
   }
 
-  const result = await response.json();
+  const result = (await response.json()) as { Hash: string };
   return result.Hash;
 }
 
@@ -578,7 +578,7 @@ async function main() {
       console.log(`Timestamp: ${timestamp}`);
 
       // Add attestation hash to verification metadata
-      verification.metadata.attestationHash = attestationHash as string;
+      verification.metadata.attestationHash = attestationHash as `0x${string}`;
 
       // Re-write verification file with updated metadata
       await writeFile(

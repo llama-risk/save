@@ -113,7 +113,7 @@ export interface AggregatedNumericClaimOptions {
 export class NumericClaim {
   private readonly _id: ClaimId;
   private readonly _description?: string;
-  private _data: NumericData | ClaimPointer | undefined;
+  private readonly _data: NumericData | ClaimPointer | undefined;
   private readonly _proof?: ProofData;
   private readonly _aggregation?: NumericAggregation;
   private readonly _unit?: string; // Default unit for source-backed resolution

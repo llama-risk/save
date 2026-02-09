@@ -26,6 +26,7 @@
     "example:binance": "tsx examples/binance-balance-attestation.ts",
     "example:bybit": "tsx examples/bybit-balance-attestation.ts",
     "push:claim": "tsx examples/push-claim.ts",
+    "trigger": "bun run examples/trigger-workflow.ts",
     "verify": "tsx src/cli/verify.ts",
     "test": "vitest run",
     "test:watch": "vitest",

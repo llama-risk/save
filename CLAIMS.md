@@ -214,23 +214,7 @@ These claims compute their value from other claims using aggregation functions. 
 
 ### Schema and Validation
 
-Both `schemaId` and `schemaHash` are **required** for object claims to ensure security and interoperability.
-
-- **`schemaId`** (required): URI identifying the data structure
-  - Tells verifiers what the data means
-  - References a JSON Schema for validation
-  - Example: `"https://schemas.gpor.xyz/cex-snapshot-v1.json"`
-
-- **`schemaHash`** (required): Hash of the exact schema version
-  - Prevents schema drift attacks
-  - Allows verifiers to pin specific schema versions
-  - Example: `"0xabc123def456..."`
-
-**Why required?** Without `schemaId` and `schemaHash`:
-- Verifiers cannot validate data structure
-- Schema drift attacks become possible
-- Source-backed claims may resolve to wrong types
-- Ecosystem interoperability breaks down
+TODO implement `schemaId` and `schemaHash` verification.
 
 - **`data`**: Arbitrary JSON payload
   - Structure defined by `schemaId`

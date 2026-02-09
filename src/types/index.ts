@@ -1,5 +1,5 @@
 /**
- * GPOR Type Definitions
+ * SAVE Type Definitions
  */
 
 export * from './common.js';

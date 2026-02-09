@@ -1,5 +1,5 @@
 /**
- * Common types used throughout the GPOR library
+ * Common types used throughout the SAVE library
  */
 
 /** Unique identifier for a claim */

@@ -1,5 +1,5 @@
 /**
- * Aggregation types for GPOR
+ * Aggregation types for SAVE
  *
  * Aggregations define how composite claims derive their values
  * from sub-claims and other aggregations. Supports nested/composite

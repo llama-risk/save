@@ -118,10 +118,10 @@ export function parseArgs(args: string[]): CLIOptions {
  */
 export function printHelp(): void {
   console.log(`
-GPOR Attestation Verifier
+SAVE Attestation Verifier
 
 Usage:
-  gpor-verify <attestation.json> [options]
+  save-verify <attestation.json> [options]
 
 Options:
   -o, --output <file>           Output file for verification (default: verification.json)
@@ -132,7 +132,7 @@ Options:
   -p, --publish                 Publish verification to IPFS and on-chain registry
   --registry <address>          Registry contract address (required with --publish)
   --rpc-url <url>               RPC URL for blockchain connection (required with --publish)
-  --ipfs-url <url>              IPFS API URL (default: https://gpor-ipfs.llamarisk.com)
+  --ipfs-url <url>              IPFS API URL (default: https://save-ipfs.llamarisk.com)
   --ipfs-username <user>        IPFS username for authentication
   --ipfs-password <pass>        IPFS password for authentication
   --private-key <key>           Private key for signing on-chain transaction (required with --publish)
@@ -142,12 +142,12 @@ Options:
   -h, --help                    Show this help message
 
 Examples:
-  gpor-verify attestation.json
-  gpor-verify attestation.json -o my-verification.json
-  gpor-verify attestation.json -n "TrustedVerifier Inc" -k 0x123...
-  gpor-verify attestation.json --publish --env-file .env
-  gpor-verify attestation.json --publish --registry 0x123... --rpc-url https://... --private-key 0x...
+  save-verify attestation.json
+  save-verify attestation.json -o my-verification.json
+  save-verify attestation.json -n "TrustedVerifier Inc" -k 0x123...
+  save-verify attestation.json --publish --env-file .env
+  save-verify attestation.json --publish --registry 0x123... --rpc-url https://... --private-key 0x...
 
-For more information, visit: https://github.com/your-org/gpor
+For more information, visit: https://github.com/llamarisk/save
   `);
 }

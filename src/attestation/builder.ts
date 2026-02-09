@@ -13,8 +13,7 @@ import { assertHexString } from '../types/common.js';
 import { ClaimDAG } from '../dag/claim-dag.js';
 import { NumericClaim, ObjectClaim, StringClaim } from '../claims/index.js';
 import { sign, hashObject, getPublicKey, randomUUID } from '../crypto/ecdsa.js';
-import { GPOR_VERSION, GPOR_SCHEMA } from '../version.js';
-import { checkAttestationVersion } from '../version.js';
+import { SAVE_VERSION, SAVE_SCHEMA, checkAttestationVersion } from '../version.js';
 
 /** Supported claim types */
 type Claim = NumericClaim | ObjectClaim | StringClaim;
@@ -27,8 +26,8 @@ export interface AttestationBuilderOptions {
   publicKeySource?: string;
   /** Expiration timestamp */
   expiresAt?: string;
-  /** POR ID this attestation is related to */
-  porId?: string;
+  /** Proof ID this attestation belongs to */
+  proofId?: string;
 }
 
 /**
@@ -46,14 +45,14 @@ export class AttestationBuilder {
   private readonly issuer: Omit<Issuer, 'publicKey'>;
   private readonly publicKeySource?: string;
   private readonly expiresAt?: string;
-  private readonly porId?: string;
+  private readonly proofId?: string;
   private readonly dag: ClaimDAG;
 
   constructor(options: AttestationBuilderOptions) {
     this.issuer = options.issuer;
     this.publicKeySource = options.publicKeySource;
     this.expiresAt = options.expiresAt;
-    this.porId = options.porId;
+    this.proofId = options.proofId;
     this.dag = new ClaimDAG();
   }
 
@@ -103,8 +102,8 @@ export class AttestationBuilder {
 
     const unsigned: UnsignedAttestationData = {
       metadata: {
-        version: GPOR_VERSION,
-        schema: GPOR_SCHEMA,
+        version: SAVE_VERSION,
+        schema: SAVE_SCHEMA,
         issuer: {
           ...this.issuer,
           publicKey: publicKey,
@@ -112,7 +111,7 @@ export class AttestationBuilder {
         createdAt: createdAt,
         expiresAt: this.expiresAt,
         attestationId: attestationId,
-        porId: this.porId,
+        proofId: this.proofId,
       },
       claims,
     };

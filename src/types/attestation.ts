@@ -1,5 +1,5 @@
 /**
- * Attestation types for GPOR
+ * Attestation types for SAVE
  *
  * An Attestation is a cryptographically signed document containing
  * one or more Claims about verifiable facts.
@@ -25,8 +25,8 @@ export interface AttestationMetadata {
   expiresAt?: Timestamp;
   /** Unique identifier for this attestation */
   attestationId: string;
-  /** POR ID this attestation is related to (for on-chain registration) */
-  porId?: string;
+  /** Proof ID this attestation belongs to (for on-chain registration) */
+  proofId?: string;
 }
 
 /** Complete attestation document */

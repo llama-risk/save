@@ -1,7 +1,7 @@
 {
-  "name": "@gpor/core",
+  "name": "@save/core",
   "version": "0.1.0",
-  "description": "General Proof of Reserves - Core library for attestation generation and verification",
+  "description": "Structured Attestation & Verification Engine (SAVE) - Core library",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -16,21 +16,12 @@
     }
   },
   "bin": {
-    "gpor-verify": "./dist/cli/verify.js"
+    "save-verify": "./dist/cli/verify.js"
   },
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",
     "example": "tsx examples/basic-attestation.ts",
-    "example:nav": "tsx examples/table-parsing-nav.ts",
-    "example:base64": "tsx examples/base64-transformation.ts",
-    "example:vlayer-nav": "tsx examples/vlayer-nav-pointer-test.ts",
-    "test:parsejson": "tsx examples/test-parsejson-simple.ts",
-    "example:okx": "tsx examples/okx-balance-attestation.ts",
-    "example:binance": "tsx examples/binance-balance-attestation.ts",
-    "example:bybit": "tsx examples/bybit-balance-attestation.ts",
-    "push:claim": "tsx examples/push-claim.ts",
-    "trigger": "bun run examples/trigger-workflow.ts",
     "verify": "tsx src/cli/verify.ts",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -39,6 +30,7 @@
   "keywords": [
     "proof-of-reserves",
     "attestation",
+    "verification",
     "cryptography",
     "blockchain"
   ],

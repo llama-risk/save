@@ -1,7 +1,7 @@
 /**
  * Attestation Verifier
  * 
- * Verifies GPOR attestations by checking:
+ * Verifies SAVE attestations by checking:
  * - Attestation signature validity
  * - Individual claim proofs
  * - Aggregation correctness
@@ -132,7 +132,7 @@ export async function verifyAttestation(
     verifiedAt: new Date().toISOString(),
     attestationId: attestation.metadata.attestationId,
     verificationId: randomUUID(),
-    ...(attestation.metadata.porId && { porId: attestation.metadata.porId as HexString }),
+    ...(attestation.metadata.proofId && { proofId: attestation.metadata.proofId as HexString }),
   };
 
   // Step 8: Sign the verification (sign all fields except signature itself)

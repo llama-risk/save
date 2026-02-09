@@ -1,5 +1,5 @@
 /**
- * Verification module for GPOR attestations
+ * Verification module for SAVE attestations
  */
 
 export { verifyAttestation, registerProofVerifier } from './verifier.js';

@@ -1,5 +1,5 @@
 /**
- * Claim types for GPOR
+ * Claim types for SAVE
  * 
  * Claims are standardized assertions that can be:
  * 1. Inline: predefined structure (e.g., numeric claims) with data and proof

@@ -1,10 +1,10 @@
-# GPOR - General Proof of Reserves
+# SAVE - Structured Attestation & Verification Engine
 
 A TypeScript library for creating cryptographically signed attestations with verifiable claims organized in a DAG structure.
 
 ## Overview
 
-GPOR enables organizations to create transparent, verifiable proof-of-reserves attestations. It supports:
+SAVE enables organizations to create transparent, verifiable proof-of-reserves attestations. It supports:
 
 - **Three types of claims**: Inline (predefined structure + proof), source-backed (pointers to object claims), and aggregated (computed from other claims)
 - **Object claims**: Proven data containers that other claims can reference via JSON Pointers
@@ -17,14 +17,14 @@ GPOR enables organizations to create transparent, verifiable proof-of-reserves a
 ## Installation
 
 ```bash
-npm install @gpor/core
+npm install @save/core
 ```
 
 Requires Node.js >= 18.0.0
 
 ## Proof Taxonomy
 
-GPOR separates proof metadata into **two orthogonal dimensions**:
+SAVE separates proof metadata into **two orthogonal dimensions**:
 
 - **Trust model (`trustModel`)**: what you ultimately trust for correctness
 - **Mechanism (`mechanism`)**: how the claim is evidenced or verified
@@ -69,7 +69,7 @@ import {
   subtract,
   AttestationBuilder,
   generateKeyPair,
-} from '@gpor/core';
+} from '@gpor/save';
 
 // Generate keys (in production, use existing keys)
 const issuerKeys = generateKeyPair();
@@ -148,7 +148,7 @@ console.log(attestation.toJSON());
 
 ### Claims
 
-Claims are standardized assertions about verifiable facts. GPOR supports **three types** of claims:
+Claims are standardized assertions about verifiable facts. SAVE supports **three types** of claims:
 
 1. **Inline**: Predefined structure (e.g., numeric claims) with both data and proof
 2. **Source-backed**: Pointer to data in an object claim that has a proof
@@ -315,7 +315,7 @@ const loaded = await Attestation.fromFile('attestation.json');
 Verify attestations programmatically or via CLI:
 
 ```typescript
-import { verifyAttestation } from '@gpor/core';
+import { verifyAttestation } from '@save/core';
 
 const verification = await verifyAttestation(attestationData, {
   verifier: {
@@ -340,16 +340,16 @@ console.log(verification.summary);
 
 ```bash
 # Verify an attestation
-npx gpor-verify attestation.json
+npx save-verify attestation.json
 
 # With options
-npx gpor-verify attestation.json \
+npx save-verify attestation.json \
   --output verification.json \
   --verifier-name "Auditor Inc" \
   --verbose
 
 # Publish to IPFS and on-chain registry
-npx gpor-verify attestation.json \
+npx save-verify attestation.json \
   --publish \
   --env-file .env \
   --registry 0x... \

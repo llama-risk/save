@@ -1,9 +1,9 @@
 /**
- * Proof types for GPOR
+ * Proof types for SAVE
  * 
  * Proofs provide evidence that a claim's value is valid.
  *
- * GPOR separates:
+ * The SAVE library separates:
  *
  * 1. **Trust model** (`trustModel`) - what you ultimately trust for correctness
  *    - `reputational`: Trust a specific identity's assertion (person, organization, API operator)

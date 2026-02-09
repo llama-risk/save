@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 /**
- * GPOR CLI - Verify Attestation (orchestrator)
+ * SAVE CLI - Verify Attestation (orchestrator)
  * 
- * Command-line tool to verify GPOR attestation files.
+ * Command-line tool to verify SAVE attestation files.
  * Delegates to:
  *   - cli/args.ts    — argument parsing & env loading
  *   - cli/ipfs.ts    — IPFS upload & CID utilities
  *   - cli/onchain.ts — on-chain contract interaction
  * 
  * Usage:
- *   gpor-verify <attestation.json> [options]
+ *   save-verify <attestation.json> [options]
  */
 
 import { readFile, writeFile } from 'fs/promises';
@@ -66,7 +66,7 @@ async function main() {
     const outputPath = resolve(options.output || 'verification.json');
 
     if (options.verbose) {
-      console.log('GPOR Attestation Verifier');
+      console.log('SAVE Attestation Verifier');
       console.log('='.repeat(50));
       console.log(`Input:  ${inputPath}`);
       console.log(`Output: ${outputPath}\n`);
@@ -111,7 +111,7 @@ async function main() {
       console.log(`  Claims: ${attestation.claims.length}\n`);
     }
 
-    const porId = attestation.metadata.porId;
+    const proofId = attestation.metadata.proofId;
 
     const verification = await verifyAttestation(attestation, {
       verifier,
@@ -162,10 +162,10 @@ async function main() {
       if (!options.registry) throw new Error('--registry is required with --publish');
       if (!options.rpcUrl) throw new Error('--rpc-url is required with --publish');
       if (!options.privateKey) throw new Error('--private-key is required with --publish');
-      if (!porId) throw new Error('Attestation does not contain a porId. Cannot publish to registry.');
+      if (!proofId) throw new Error('Attestation does not contain a proofId. Cannot publish to registry.');
 
       // Push to IPFS
-      const ipfsUrl = options.ipfsUrl || 'https://gpor-ipfs.llamarisk.com';
+      const ipfsUrl = options.ipfsUrl || 'https://save-ipfs.llamarisk.com';
       
       console.log('\nIPFS Configuration:');
       console.log(`  Endpoint: ${ipfsUrl}`);
@@ -192,7 +192,7 @@ async function main() {
 
       const latestAttestation = await fetchLatestAttestation(
         options.registry,
-        porId,
+        proofId,
         options.rpcUrl
       );
 
@@ -213,7 +213,7 @@ async function main() {
 
       await setVerification(
         options.registry,
-        porId,
+        proofId,
         latestAttestation.attestationHash,
         verificationHash,
         options.rpcUrl,
@@ -223,7 +223,7 @@ async function main() {
       console.log('\nVerification published successfully!');
       console.log(`  - IPFS CID: ${verificationCid}`);
       console.log(`  - Verification Hash: ${verificationHash}`);
-      console.log(`  - POR ID: ${porId}`);
+      console.log(`  - Proof ID: ${proofId}`);
       console.log(`  - Attestation Hash: ${latestAttestation.attestationHash}`);
     }
 

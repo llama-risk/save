@@ -1,5 +1,5 @@
 /**
- * GPOR Example: Comprehensive Attestation
+ * SAVE Example: Comprehensive Attestation
  * 
  * This example demonstrates all three types of claims:
  * 1. Inline claims (predefined structure with proof)
@@ -45,7 +45,7 @@ function formatAggregation(agg: NumericAggregation): string {
 
 async function main() {
   console.log('='.repeat(70));
-  console.log('GPOR Example: Comprehensive Proof of Reserves Attestation');
+  console.log('SAVE Example: Comprehensive Proof of Reserves Attestation');
   console.log('='.repeat(70));
   console.log();
 
@@ -271,7 +271,7 @@ async function main() {
       identity: '0x1234567890abcdef1234567890abcdef12345678',
       name: 'Protocol X',
     },
-    publicKeySource: 'https://protocol-x.example/.well-known/gpor-keys.json',
+    publicKeySource: 'https://protocol-x.example/.well-known/save-keys.json',
     expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(), // 7 days
   })
     // Add the object claim (data container for source-backed claims)
@@ -300,7 +300,7 @@ async function main() {
   console.log('─'.repeat(70));
   console.log(`ID:           ${attestation.id}`);
   console.log(`Issuer:       ${attestation.issuer.name}`);
-  console.log(`Timestamp:    ${attestation.timestamp}`);
+  console.log(`Timestamp:    ${attestation.createdAt}`);
   console.log(`Expires:      ${attestation.expiresAt}`);
   const objectClaimCount = attestation.claims.filter(c => c.dataType === 'object').length;
   console.log(`Object claims: ${objectClaimCount}`);

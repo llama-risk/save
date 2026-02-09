@@ -1,6 +1,6 @@
 # Exchange Integrations
 
-This module provides functions to fetch user balance data from cryptocurrency exchanges for use in GPOR attestations.
+This module provides functions to fetch user balance data from cryptocurrency exchanges for use in SAVE attestations.
 
 ## Supported Exchanges
 
@@ -23,7 +23,7 @@ OKX requires three credentials:
 ### Usage Example
 
 ```typescript
-import { Exchanges } from '@gpor/core';
+import { Exchanges } from '@save/core';
 
 const credentials: Exchanges.ExchangeCredentials = {
   apiKey: process.env.OKX_API_KEY!,
@@ -83,7 +83,7 @@ Fetches account configuration including UID and account level.
 
 #### `formatForClaim(snapshot)`
 
-Formats a balance snapshot into a structure suitable for creating GPOR object claims.
+Formats a balance snapshot into a structure suitable for creating SAVE object claims.
 
 **Returns**: `Record<string, unknown>`
 
@@ -111,7 +111,7 @@ import {
   ObjectClaim,
   NumericClaim,
   signClaim,
-} from '@gpor/core';
+} from '@save/core';
 
 // 1. Fetch balance data
 const snapshot = await Exchanges.OKX.fetchBalanceSnapshot(credentials);
@@ -170,7 +170,7 @@ Binance requires two credentials:
 ### Usage Example
 
 ```typescript
-import { Exchanges } from '@gpor/core';
+import { Exchanges } from '@save/core';
 
 const credentials: Exchanges.ExchangeCredentials = {
   apiKey: process.env.BINANCE_API_KEY!,
@@ -241,7 +241,7 @@ Fetches account status information.
 
 #### `formatForClaim(snapshot)`
 
-Formats a balance snapshot into a structure suitable for creating GPOR object claims.
+Formats a balance snapshot into a structure suitable for creating SAVE object claims.
 
 **Returns**: `Record<string, unknown>`
 
@@ -268,7 +268,7 @@ import {
   AttestationBuilder,
   createNumericClaim,
   signClaim,
-} from '@gpor/core';
+} from '@save/core';
 
 // 1. Fetch balance data
 const snapshot = await Exchanges.Binance.fetchBalanceSnapshot(credentials);
@@ -276,7 +276,7 @@ const snapshot = await Exchanges.Binance.fetchBalanceSnapshot(credentials);
 // 2. Create attestation builder
 const builder = new AttestationBuilder({
   issuer: { identity: '0x...', name: 'My Protocol' },
-  publicKeySource: 'https://example.com/.well-known/gpor-keys.json',
+  publicKeySource: 'https://example.com/.well-known/save-keys.json',
 });
 
 // 3. Add balance snapshot as object claim
@@ -322,7 +322,7 @@ Bybit requires two credentials:
 ### Usage Example
 
 ```typescript
-import { Exchanges } from '@gpor/core';
+import { Exchanges } from '@save/core';
 
 const credentials: Exchanges.ExchangeCredentials = {
   apiKey: process.env.BYBIT_API_KEY!,
@@ -393,7 +393,7 @@ Fetches API key information.
 
 #### `formatForClaim(snapshot)`
 
-Formats a balance snapshot into a structure suitable for creating GPOR object claims.
+Formats a balance snapshot into a structure suitable for creating SAVE object claims.
 
 **Returns**: `Record<string, unknown>`
 
@@ -420,7 +420,7 @@ import {
   AttestationBuilder,
   NumericClaim,
   signClaim,
-} from '@gpor/core';
+} from '@save/core';
 
 // 1. Fetch balance data
 const snapshot = await Exchanges.Bybit.fetchBalanceSnapshot(credentials);
@@ -428,7 +428,7 @@ const snapshot = await Exchanges.Bybit.fetchBalanceSnapshot(credentials);
 // 2. Create attestation builder
 const builder = new AttestationBuilder({
   issuer: { identity: '0x...', name: 'My Protocol' },
-  publicKeySource: 'https://example.com/.well-known/gpor-keys.json',
+  publicKeySource: 'https://example.com/.well-known/save-keys.json',
 });
 
 // 3. Add balance snapshot as object claim
@@ -446,7 +446,7 @@ const balanceProof = signClaim(
   custodianPrivateKey,
   {
     signerIdentity: 'Exchange Custodian',
-    publicKeySource: 'https://bybit.com/.well-known/gpor-keys.json',
+    publicKeySource: 'https://bybit.com/.well-known/save-keys.json',
   }
 );
 
@@ -619,4 +619,4 @@ To add a new exchange integration:
 - [OKX API Documentation](https://www.okx.com/docs-v5/en/)
 - [Binance API Documentation](https://binance-docs.github.io/apidocs/spot/en/)
 - [Bybit API Documentation](https://bybit-exchange.github.io/docs/v5/intro)
-- [GPOR Specification](../../CLAIMS.md)
+- [SAVE Specification](../../CLAIMS.md)

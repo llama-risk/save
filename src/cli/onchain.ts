@@ -3,11 +3,13 @@
  */
 
 /**
- * Call setVerification on the registry contract
+ * Call setVerification on the registry contract.
+ * Note: ABI field names (proofId, proofIdToLatestAttestation) match the deployed
+ * contract interface and must not be renamed.
  */
 export async function setVerification(
   registryAddress: string,
-  porId: string,
+  proofId: string,
   attestationHash: string,
   verificationHash: string,
   rpcUrl: string,
@@ -26,13 +28,13 @@ export async function setVerification(
     transport: http(rpcUrl),
   }).extend(publicActions);
 
-  // ABI for setVerification function
+  // ABI field names match the deployed contract (proofId is the on-chain name)
   const abi = [{
     name: 'setVerification',
     type: 'function',
     stateMutability: 'nonpayable',
     inputs: [
-      { name: 'porId', type: 'bytes32' },
+      { name: 'proofId', type: 'bytes32' },
       { name: 'expectedAttestationHash', type: 'bytes32' },
       { name: 'verificationHash', type: 'bytes32' },
     ],
@@ -43,7 +45,7 @@ export async function setVerification(
     address: registryAddress as `0x${string}`,
     abi,
     functionName: 'setVerification',
-    args: [porId as `0x${string}`, attestationHash as `0x${string}`, verificationHash as `0x${string}`],
+    args: [proofId as `0x${string}`, attestationHash as `0x${string}`, verificationHash as `0x${string}`],
   });
 
   console.log(`Transaction hash: ${hash}`);
@@ -58,7 +60,7 @@ export async function setVerification(
  */
 export async function fetchLatestAttestation(
   registryAddress: string,
-  porId: string,
+  proofId: string,
   rpcUrl: string
 ): Promise<{ attestationHash: string; attestor: string; timestamp: unknown }> {
   const { createPublicClient, http } = await import('viem');
@@ -69,21 +71,22 @@ export async function fetchLatestAttestation(
     transport: http(rpcUrl),
   });
 
+  // ABI field names match the deployed contract (proofId is the on-chain name)
   const [attestationHash, attestor, timestamp] = await publicClient.readContract({
     address: registryAddress as `0x${string}`,
     abi: [{
-      name: 'porIdToLatestAttestation',
+      name: 'proofIdToLatestAttestation',
       type: 'function',
       stateMutability: 'view',
-      inputs: [{ name: 'porId', type: 'bytes32' }],
+      inputs: [{ name: 'proofId', type: 'bytes32' }],
       outputs: [
         { name: 'attestationHash', type: 'bytes32' },
         { name: 'attestor', type: 'address' },
         { name: 'timestamp', type: 'uint48' }
       ],
     }],
-    functionName: 'porIdToLatestAttestation',
-    args: [porId as `0x${string}`],
+    functionName: 'proofIdToLatestAttestation',
+    args: [proofId as `0x${string}`],
   });
 
   return {

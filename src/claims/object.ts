@@ -1,5 +1,5 @@
 /**
- * Object claims for GPOR
+ * Object claims for SAVE
  * 
  * Object claims are proven data containers that other claims can reference.
  * They are ALWAYS leaf nodes in the DAG:

@@ -1,6 +1,6 @@
 # Claims
 
-A **claim** is a structured assertion about a piece of data. It is the atomic unit of a GPOR attestation.
+A **claim** is a structured assertion about a piece of data. It is the atomic unit of a SAVE attestation.
 
 Every claim carries two orthogonal descriptors:
 
@@ -82,7 +82,7 @@ Inline claims are the primary way external attesters contribute data: they creat
     "algorithm": "ECDSA_secp256k1",
     "signerPublicKey": "0x02...",
     "signerIdentity": "Custodian - Secure Holdings Inc",
-    "publicKeySource": "https://custodian.example/.well-known/gpor-keys.json",
+    "publicKeySource": "https://custodian.example/.well-known/save-keys.json",
     "signature": "0x..."
   }
 }
@@ -350,7 +350,7 @@ Custodian signs on-chain asset and liability claims:
     "algorithm": "ECDSA_secp256k1",
     "signerPublicKey": "0x02...",
     "signerIdentity": "Custodian - Secure Holdings Inc",
-    "publicKeySource": "https://custodian.example/.well-known/gpor-keys.json",
+    "publicKeySource": "https://custodian.example/.well-known/save-keys.json",
     "signature": "0x..."
   }
 }
@@ -413,7 +413,7 @@ CEX custodian signs a balance snapshot:
     "algorithm": "ECDSA_secp256k1",
     "signerPublicKey": "0x02...",
     "signerIdentity": "CEX Custodian - ExampleCEX Attestation Service",
-    "publicKeySource": "https://examplecex.com/.well-known/gpor-keys.json",
+    "publicKeySource": "https://examplecex.com/.well-known/save-keys.json",
     "signature": "0x..."
   }
 }

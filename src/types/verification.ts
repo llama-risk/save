@@ -1,5 +1,5 @@
 /**
- * Verification types for GPOR
+ * Verification types for SAVE
  *
  * Types for verification results when validating attestations
  */
@@ -89,8 +89,8 @@ export interface VerificationMetadata {
   verificationId: string;
   /** Hash of the attestation being verified (for on-chain verification) */
   attestationHash?: HexString;
-  /** POR ID this verification is related to (for on-chain verification) */
-  porId?: HexString;
+  /** Proof ID this verification is related to (for on-chain verification) */
+  proofId?: HexString;
 }
 
 /** Signature over the verification */

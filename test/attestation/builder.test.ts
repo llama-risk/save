@@ -6,7 +6,7 @@ import { ObjectClaim } from '../../src/claims/object.js';
 import { signClaim } from '../../src/proofs/signature.js';
 import { generateKeyPair, verify, hashObject } from '../../src/crypto/ecdsa.js';
 import { sum, subtract } from '../../src/aggregation/numeric.js';
-import { GPOR_VERSION, GPOR_SCHEMA } from '../../src/version.js';
+import { SAVE_VERSION, SAVE_SCHEMA } from '../../src/version.js';
 import type { SignatureProofData } from '../../src/types/proof.js';
 import * as fs from 'fs/promises';
 import * as path from 'path';
@@ -89,8 +89,8 @@ describe('attestation/builder', () => {
         .sign(issuerKeys.privateKey);
 
       const data = attestation.toData();
-      expect(data.metadata.version).toBe(GPOR_VERSION);
-      expect(data.metadata.schema).toBe(GPOR_SCHEMA);
+      expect(data.metadata.version).toBe(SAVE_VERSION);
+      expect(data.metadata.schema).toBe(SAVE_SCHEMA);
     });
 
     it('addClaims accepts array', () => {
@@ -125,7 +125,7 @@ describe('attestation/builder', () => {
     function buildAttestation() {
       return new AttestationBuilder({
         issuer: { identity: '0x1234', name: 'Issuer' },
-        porId: 'por-123',
+        proofId: 'proof-123',
       })
         .addClaim(makeInlineClaim('a', 100))
         .sign(issuerKeys.privateKey);

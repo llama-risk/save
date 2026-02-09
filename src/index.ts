@@ -1,12 +1,15 @@
 /**
- * GPOR - General Proof of Reserves
+ * SAVE - Structured Attestation & Verification Engine
  * 
  * A library for creating cryptographically signed attestations
  * with verifiable claims organized in a DAG structure.
+ * 
+ * Each Proof has several Attestations over time,
+ * and each Attestation has several Verifications.
  */
 
 // Version info
-export { GPOR_VERSION, GPOR_SCHEMA, checkAttestationVersion } from './version.js';
+export { SAVE_VERSION, SAVE_SCHEMA, checkAttestationVersion } from './version.js';
 
 // Core types
 export * from './types/index.js';
@@ -76,5 +79,5 @@ export type { VerifyAttestationOptions, VlayerCredentials, ProofVerifierFn } fro
 export { FetchHttpClient, assertHexString, isHexString } from './types/common.js';
 export type { HttpClient, HttpResponse } from './types/common.js';
 
-// Exchange integrations are available via '@gpor/core/exchanges' subpath
+// Exchange integrations are available via the '/exchanges' subpath export
 // to keep them tree-shakeable for consumers who don't need them.

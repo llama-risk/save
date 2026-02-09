@@ -448,7 +448,7 @@ export async function fetchAccountInfo(
 }
 
 /**
- * Format balance snapshot for use in GPOR claims
+ * Format balance snapshot for use in SAVE claims
  * Converts the raw balance data into a structured format suitable for object claims
  */
 export function formatForClaim(snapshot: BalanceSnapshot): Record<string, unknown> {

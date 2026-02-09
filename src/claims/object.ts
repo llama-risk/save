@@ -22,6 +22,7 @@
 import type { ClaimId } from '../types/common.js';
 import type { ObjectClaimData } from '../types/claim.js';
 import type { ProofData } from '../types/proof.js';
+import type { IClaim } from '../types/iclaim.js';
 import type {
   ObjectClaimFormat,
   StructuredTextData,
@@ -66,7 +67,7 @@ export interface StructuredTextClaimOptions {
  * Object claims serve as data sources that other claims can reference using ClaimPointers.
  * They are always leaf nodes in the dependency graph - they cannot aggregate or reference other claims.
  */
-export class ObjectClaim {
+export class ObjectClaim implements IClaim {
   private readonly _id: ClaimId;
   private readonly _format: ObjectClaimFormat;
   private readonly _data: Record<string, unknown> | StructuredTextData;

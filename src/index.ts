@@ -6,7 +6,7 @@
  */
 
 // Version info
-export { GPOR_VERSION, GPOR_SCHEMA } from './version.js';
+export { GPOR_VERSION, GPOR_SCHEMA, checkAttestationVersion } from './version.js';
 
 // Core types
 export * from './types/index.js';
@@ -76,5 +76,5 @@ export type { VerifyAttestationOptions, VlayerCredentials, ProofVerifierFn } fro
 export { FetchHttpClient, assertHexString, isHexString } from './types/common.js';
 export type { HttpClient, HttpResponse } from './types/common.js';
 
-// Exchange integrations
-export * as Exchanges from './exchanges/index.js';
+// Exchange integrations are available via '@gpor/core/exchanges' subpath
+// to keep them tree-shakeable for consumers who don't need them.

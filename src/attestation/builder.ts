@@ -14,6 +14,7 @@ import { ClaimDAG } from '../dag/claim-dag.js';
 import { NumericClaim, ObjectClaim, StringClaim } from '../claims/index.js';
 import { sign, hashObject, getPublicKey, randomUUID } from '../crypto/ecdsa.js';
 import { GPOR_VERSION, GPOR_SCHEMA } from '../version.js';
+import { checkAttestationVersion } from '../version.js';
 
 /** Supported claim types */
 type Claim = NumericClaim | ObjectClaim | StringClaim;
@@ -237,6 +238,9 @@ export class Attestation {
       throw new Error('Invalid attestation: missing or invalid signature');
     }
     
+    // Validate schema/version compatibility
+    checkAttestationVersion(data.metadata.schema, data.metadata.version);
+
     // Validate metadata required fields
     if (!data.metadata.attestationId || typeof data.metadata.attestationId !== 'string') {
       throw new Error('Invalid attestation: metadata.attestationId must be a string');

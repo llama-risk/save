@@ -9,6 +9,7 @@
  */
 
 import { sign, getPublicKey } from '../crypto/ecdsa.js';
+import { checkAttestationVersion } from '../version.js';
 import type {
   AttestationData,
   ClaimData,
@@ -32,6 +33,7 @@ import type {
   HttpClient,
 } from '../types/index.js';
 import { verify, hashObject, randomUUID } from '../crypto/ecdsa.js';
+import { parseClaimPointer } from '../utils/pointer.js';
 import { isNumericClaim, isObjectClaim, isStringClaim, isInlineClaim, isSourceBackedClaim, isAggregatedClaim, canonicalizeClaimForSigning } from '../types/claim.js';
 import { isSignatureProof, isZkTlsNotaryProof, isCreConsensusProof } from '../types/proof.js';
 import type { SignatureProofData, ZkTlsNotaryProofData } from '../types/proof.js';
@@ -57,6 +59,8 @@ export interface VerifyAttestationOptions {
   httpClient?: HttpClient;
   /** Vlayer credentials for ZK-TLS Notary proof verification */
   vlayerCredentials?: VlayerCredentials;
+  /** Whether to reject expired attestations (default: true). Set to false for historical verification. */
+  checkExpiration?: boolean;
 }
 
 /**
@@ -68,11 +72,25 @@ export async function verifyAttestation(
 ): Promise<VerificationData> {
   const outcomes: ClaimVerificationOutcome[] = [];
   
+  // Step 0: Check schema version compatibility
+  checkSchemaCompatibility(attestation);
+
   // Step 1: Verify the attestation signature
   const attestationSignatureValid = verifyAttestationSignature(attestation);
   
   if (!attestationSignatureValid) {
     throw new Error('Attestation signature is invalid');
+  }
+
+  // Step 1.5: Check attestation expiration (opt-out via checkExpiration: false)
+  if (options.checkExpiration !== false && attestation.metadata.expiresAt) {
+    const expiresAt = new Date(attestation.metadata.expiresAt);
+    if (expiresAt.getTime() < Date.now()) {
+      throw new Error(
+        `Attestation expired at ${attestation.metadata.expiresAt}. ` +
+        `Pass checkExpiration: false to verify expired attestations for historical purposes.`
+      );
+    }
   }
 
   // Step 2: Build a map of claims for reference resolution
@@ -131,6 +149,13 @@ export async function verifyAttestation(
     signature,
     errors,
   };
+}
+
+/**
+ * Check that the attestation's schema version is compatible with this library.
+ */
+function checkSchemaCompatibility(attestation: AttestationData): void {
+  checkAttestationVersion(attestation.metadata.schema, attestation.metadata.version);
 }
 
 /**
@@ -201,7 +226,7 @@ async function verifyClaim(
     const errorMsg = error instanceof Error ? error.message : 'Unknown error';
     
     // Create appropriate evidence based on claim type
-    let evidence: any;
+    let evidence: ClaimVerificationOutcome['evidence'];
     if (cd.claimType === 'aggregation') {
       evidence = {
         aggregationVerified: false,
@@ -313,9 +338,11 @@ function verifySourceBackedNumericClaim(
   claimData: SourceBackedNumericClaimData,
   claimMap: Map<string, ClaimData>
 ): ClaimVerificationOutcome {
-  // Parse pointer: "claimId#/json/pointer/path" (split on first # only for combined pointers like "claimId#/field#line:5")
-  const hashIndex = claimData.pointer.indexOf('#');
-  if (hashIndex === -1) {
+  // Parse pointer using shared utility
+  let parsed: ReturnType<typeof parseClaimPointer>;
+  try {
+    parsed = parseClaimPointer(claimData.pointer);
+  } catch {
     return {
       claimId: claimData.id,
       claimType: claimData.claimType,
@@ -330,23 +357,7 @@ function verifySourceBackedNumericClaim(
     };
   }
 
-  const sourceClaimId = claimData.pointer.substring(0, hashIndex);
-  const jsonPath = claimData.pointer.substring(hashIndex + 1);
-  
-  if (!sourceClaimId || !jsonPath) {
-    return {
-      claimId: claimData.id,
-      claimType: claimData.claimType,
-      dataType: claimData.dataType,
-      status: 'Invalid',
-      evidence: {
-        pointer: claimData.pointer,
-        resolvedValue: 0,
-        notes: 'Invalid pointer format',
-      },
-      error: 'Pointer must be in format "claimId#/path"',
-    };
-  }
+  const { sourceClaimId, path: jsonPath } = parsed;
 
   // Get the source claim
   const sourceClaimData = claimMap.get(sourceClaimId);
@@ -556,9 +567,11 @@ function verifySourceBackedStringClaim(
   claimData: SourceBackedStringClaimData,
   claimMap: Map<string, ClaimData>
 ): ClaimVerificationOutcome {
-  // Parse pointer: "claimId#/json/pointer/path" (split on first # only for combined pointers like "claimId#/field#line:5")
-  const hashIndex = claimData.pointer.indexOf('#');
-  if (hashIndex === -1) {
+  // Parse pointer using shared utility
+  let parsed: ReturnType<typeof parseClaimPointer>;
+  try {
+    parsed = parseClaimPointer(claimData.pointer);
+  } catch {
     return {
       claimId: claimData.id,
       claimType: claimData.claimType,
@@ -573,23 +586,7 @@ function verifySourceBackedStringClaim(
     };
   }
 
-  const sourceClaimId = claimData.pointer.substring(0, hashIndex);
-  const jsonPath = claimData.pointer.substring(hashIndex + 1);
-  
-  if (!sourceClaimId || !jsonPath) {
-    return {
-      claimId: claimData.id,
-      claimType: claimData.claimType,
-      dataType: claimData.dataType,
-      status: 'Invalid',
-      evidence: {
-        pointer: claimData.pointer,
-        resolvedValue: '',
-        notes: 'Invalid pointer format',
-      },
-      error: 'Pointer must be in format "claimId#/path"',
-    };
-  }
+  const { sourceClaimId, path: jsonPath } = parsed;
 
   // Get the source claim
   const sourceClaimData = claimMap.get(sourceClaimId);
@@ -692,7 +689,7 @@ function propagateDependencyFailures(
 
     // Check source-backed claims
     if ((isNumericClaim(claimData) || isStringClaim(claimData)) && isSourceBackedClaim(claimData)) {
-      const [sourceClaimId] = claimData.pointer.split('#');
+      const { sourceClaimId } = parseClaimPointer(claimData.pointer);
       
       if (sourceClaimId) {
         const sourceOutcome = outcomeMap.get(sourceClaimId);
@@ -797,7 +794,7 @@ registerProofVerifier('zk_tls_notary', async (proof, claimData, options) => {
   }
   const tlsProof = proof as ZkTlsNotaryProofData;
   // Only inline claims with data can be verified against the notary
-  const data = isInlineClaim(claimData) ? (claimData as any).data : undefined;
+  const data = isInlineClaim(claimData) && 'data' in claimData ? claimData.data : undefined;
   const result = await verifyZkTlsNotaryProof(tlsProof, data, {
     clientId: options.vlayerCredentials.clientId,
     authToken: options.vlayerCredentials.authToken,
@@ -932,7 +929,7 @@ function signVerification(
     metadata: VerificationMetadata;
     outcomes: ClaimVerificationOutcome[];
     summary: VerificationSummary;
-    errors: any[];
+    errors: VerificationData['errors'];
   },
   signingKey: HexString,
   publicKey: HexString

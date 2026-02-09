@@ -5,15 +5,16 @@
  * topological resolution of composite claims.
  */
 
-import type { ClaimId, ClaimData, NumericData, ObjectClaimData, StructuredTextData } from '../types/index.js';
+import type { ClaimId, ClaimData, NumericData, ObjectClaimData, StructuredTextData, IClaim } from '../types/index.js';
 import { NumericClaim } from '../claims/numeric.js';
 import { ObjectClaim } from '../claims/object.js';
 import { StringClaim } from '../claims/string.js';
 import { executeNumericAggregation } from '../aggregation/numeric.js';
 import { isClaimPointer, isObjectClaim } from '../types/claim.js';
 import { extractFromStructuredText, resolveObjectPointer } from '../claims/structured-text.js';
+import { parseClaimPointer } from '../utils/pointer.js';
 
-/** Union type for all claim types */
+/** Union type for all concrete claim types */
 type Claim = NumericClaim | ObjectClaim | StringClaim;
 
 /**
@@ -34,7 +35,7 @@ export class ClaimDAG {
    * @param claim - The claim to add
    * @throws If claim ID already exists, would create a cycle, or dependencies are not satisfied
    */
-  addClaim(claim: Claim): void {
+  addClaim(claim: Claim): this {
     if (this.claims.has(claim.id)) {
       throw new Error(`Claim with ID ${claim.id} already exists`);
     }
@@ -94,6 +95,8 @@ export class ClaimDAG {
         this.resolveClaim(claim);
       }
     }
+
+    return this;
   }
 
   /**
@@ -200,18 +203,7 @@ export class ClaimDAG {
    * @returns The resolved NumericData
    */
   private resolvePointer(pointer: string, objectClaimMap: Map<string, ObjectClaim>, defaultUnit?: string): NumericData {
-    // Split on first # only to get claim ID and path
-    const hashIndex = pointer.indexOf('#');
-    if (hashIndex === -1) {
-      throw new Error(`Invalid pointer format: ${pointer}. Expected "claimId#path"`);
-    }
-    
-    const claimId = pointer.substring(0, hashIndex);
-    const pointerPath = pointer.substring(hashIndex + 1);
-    
-    if (!claimId || !pointerPath) {
-      throw new Error(`Invalid pointer format: ${pointer}. Expected "claimId#path"`);
-    }
+    const { sourceClaimId: claimId, path: pointerPath } = parseClaimPointer(pointer);
 
     const objectClaim = objectClaimMap.get(claimId);
     if (!objectClaim) {
@@ -242,12 +234,12 @@ export class ClaimDAG {
   private convertToNumericData(value: unknown, pointer: string, defaultUnit?: string): NumericData {
     // If already NumericData (object with value and unit), return it
     if (typeof value === 'object' && value !== null) {
-      const obj = value as any;
+      const obj = value as Record<string, unknown>;
       if (typeof obj.value === 'number' && typeof obj.unit === 'string') {
         return {
           value: obj.value,
           unit: obj.unit,
-          asset: obj.asset,
+          asset: typeof obj.asset === 'object' && obj.asset !== null ? obj.asset as NumericData['asset'] : undefined,
         };
       }
     }
@@ -292,18 +284,7 @@ export class ClaimDAG {
    * @returns The resolved string value
    */
   private resolveStringPointer(pointer: string, objectClaimMap: Map<string, ObjectClaim>): string {
-    // Split on first # only to get claim ID and path
-    const hashIndex = pointer.indexOf('#');
-    if (hashIndex === -1) {
-      throw new Error(`Invalid pointer format: ${pointer}. Expected "claimId#path"`);
-    }
-    
-    const claimId = pointer.substring(0, hashIndex);
-    const pointerPath = pointer.substring(hashIndex + 1);
-    
-    if (!claimId || !pointerPath) {
-      throw new Error(`Invalid pointer format: ${pointer}. Expected "claimId#path"`);
-    }
+    const { sourceClaimId: claimId, path: pointerPath } = parseClaimPointer(pointer);
 
     const objectClaim = objectClaimMap.get(claimId);
     if (!objectClaim) {

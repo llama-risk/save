@@ -15,6 +15,7 @@ import type {
   StringData,
   ClaimPointer,
   ProofData,
+  IClaim,
 } from '../types/index.js';
 import { isStringData, isClaimPointer } from '../types/claim.js';
 
@@ -89,7 +90,7 @@ export interface SourceBackedStringClaimOptions {
  * - Source-backed: pointer to object claim that has a proof
  * - Equality-constrained: verifies the string matches an expected value
  */
-export class StringClaim {
+export class StringClaim implements IClaim {
   private readonly _id: ClaimId;
   private readonly _description?: string;
   private _data: StringData | ClaimPointer;

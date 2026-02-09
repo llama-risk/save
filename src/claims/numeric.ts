@@ -17,6 +17,7 @@ import type {
   ProofData,
   NumericAggregation,
   AssetReference,
+  IClaim,
 } from '../types/index.js';
 import { getReferencedClaimIds } from '../types/aggregation.js';
 import { isNumericData, isClaimPointer } from '../types/claim.js';
@@ -110,7 +111,7 @@ export interface AggregatedNumericClaimOptions {
  * - Source-backed: pointer to object claim that has a proof
  * - Aggregated: computed from other claims using aggregation functions
  */
-export class NumericClaim {
+export class NumericClaim implements IClaim {
   private readonly _id: ClaimId;
   private readonly _description?: string;
   private readonly _data: NumericData | ClaimPointer | undefined;

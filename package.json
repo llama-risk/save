@@ -9,6 +9,10 @@
     ".": {
       "import": "./dist/index.js",
       "types": "./dist/index.d.ts"
+    },
+    "./exchanges": {
+      "import": "./dist/exchanges/index.js",
+      "types": "./dist/exchanges/index.d.ts"
     }
   },
   "bin": {

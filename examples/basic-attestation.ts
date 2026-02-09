@@ -64,6 +64,25 @@ async function main() {
   console.log(`  - CRE Workflow Signer: ${creWorkflowKeys.publicKey.slice(0, 20)}...`);
   console.log();
 
+  // Export key pairs to files
+  const fs = await import('fs/promises');
+  await fs.mkdir('examples/output', { recursive: true });
+  
+  const keyPairsOutput = {
+    issuer: issuerKeys,
+    custodian: custodianKeys,
+    creWorkflowSigner: creWorkflowKeys,
+  };
+  
+  await fs.writeFile(
+    'examples/output/key-pairs.json',
+    JSON.stringify(keyPairsOutput, null, 2),
+    'utf-8'
+  );
+  
+  console.log('✅ Key pairs exported to: examples/output/key-pairs.json');
+  console.log();
+
   // ============================================================
   // STEP 2: Create INLINE claims (predefined structure + proof)
   // External parties create and sign their claims with enforced structure
@@ -108,7 +127,7 @@ async function main() {
   const onchainLiabilityProof = signClaim(
     onchainLiabilityContent,
     custodianKeys.privateKey,
-    'Custodian - Secure Holdings Inc'
+    { signerIdentity: 'Custodian - Secure Holdings Inc' }
   );
   const onchainLiabilityClaim = NumericClaim.inline({
     claim: onchainLiabilityContent,
@@ -129,8 +148,7 @@ async function main() {
   // First, create the object claim data
   const cexSnapshotData = {
     id: 'cex_snapshot_001',
-    schemaId: 'https://schemas.gpor.xyz/cex-snapshot-v1.json',
-    schemaHash: '0xabc123def456...',
+    // TODO: Add schemaId and schemaHash for validation
     data: {
       accounts: [
         {
@@ -150,24 +168,25 @@ async function main() {
       timestamp: '2025-11-14T12:00:00Z',
       provider: 'ExampleCEX',
     },
-    timestamp: '2025-11-14T12:00:00Z',
     description: 'CEX balance snapshot verified by custodian',
   };
-
-  // Sign the object claim with the custodian's key
-  const cexSnapshotProof = signClaim(
-    cexSnapshotData,
-    custodianKeys.privateKey,
-    {
-      signerIdentity: 'CEX Custodian - ExampleCEX Attestation Service',
-      publicKeySource: 'https://examplecex.com/.well-known/gpor-keys.json',
-    }
-  );
 
   // Create the object claim with the reputational proof
   const cexObjectClaim = new ObjectClaim({
     ...cexSnapshotData,
-    proof: cexSnapshotProof,
+    proof: signClaim(
+      {
+        ...cexSnapshotData,
+        claimType: 'inline' as const,
+        dataType: 'object' as const,
+        format: 'json' as const,
+      },
+      custodianKeys.privateKey,
+      {
+        signerIdentity: 'CEX Custodian - ExampleCEX Attestation Service',
+        publicKeySource: 'https://examplecex.com/.well-known/gpor-keys.json',
+      }
+    ),
   });
 
   console.log('  ✓ Object claim created: cex_snapshot_001');
@@ -188,12 +207,14 @@ async function main() {
   const cexAssetClaim = NumericClaim.sourceBacked({
     id: 'cex_asset',
     dataPointer: 'cex_snapshot_001#/accounts/0/balances/assets',
+    unit: 'USD',
     description: 'CEX asset holdings from snapshot',
   });
 
   const cexLiabilityClaim = NumericClaim.sourceBacked({
     id: 'cex_liability',
     dataPointer: 'cex_snapshot_001#/accounts/0/balances/liabilities',
+    unit: 'USD',
     description: 'CEX liabilities from snapshot',
   });
 
@@ -213,10 +234,6 @@ async function main() {
   // On-chain net position
   const onchainNetClaim = NumericClaim.aggregated({
     id: 'onchain_net',
-    data: {
-      value: 600_000,
-      unit: 'USD',
-    },
     description: 'Net on-chain position',
     aggregation: subtract('onchain_asset', 'onchain_liability'),
   });
@@ -226,10 +243,6 @@ async function main() {
   // CEX net position
   const cexNetClaim = NumericClaim.aggregated({
     id: 'cex_net',
-    data: {
-      value: 400_000,
-      unit: 'USD',
-    },
     description: 'Net CEX position',
     aggregation: subtract('cex_asset', 'cex_liability'),
   });
@@ -239,10 +252,6 @@ async function main() {
   // Total net position (top-level aggregation)
   const totalNetClaim = NumericClaim.aggregated({
     id: 'total_net_position',
-    data: {
-      value: 1_000_000,
-      unit: 'USD',
-    },
     description: 'Total net position across all sources',
     aggregation: sum('onchain_net', 'cex_net'),
   });
@@ -293,7 +302,7 @@ async function main() {
   console.log(`Issuer:       ${attestation.issuer.name}`);
   console.log(`Timestamp:    ${attestation.timestamp}`);
   console.log(`Expires:      ${attestation.expiresAt}`);
-  const objectClaimCount = attestation.claims.filter(c => c.type === 'object').length;
+  const objectClaimCount = attestation.claims.filter(c => c.dataType === 'object').length;
   console.log(`Object claims: ${objectClaimCount}`);
   console.log(`Claims:       ${attestation.claims.length}`);
   console.log();
@@ -309,44 +318,54 @@ async function main() {
   let objectCount = 0;
 
   for (const claim of attestation.claims) {
-    if (claim.type === 'object') {
+    if (claim.dataType === 'object') {
       objectCount++;
       continue; // Skip object claims in the detailed breakdown
     }
 
-    const hasProof = claim.proof !== undefined;
-    const hasAggregation = 'aggregation' in claim && claim.aggregation !== undefined;
-    const isPointer = typeof claim.data === 'string';
+    const claimType = claim.claimType;
 
     let type = '';
-    if (hasProof) {
+    if (claimType === 'inline') {
       type = '[INLINE]';
       inlineCount++;
-    } else if (isPointer) {
+    } else if (claimType === 'source-backed') {
       type = '[SOURCE-BACKED]';
       sourceBackedCount++;
-    } else if (hasAggregation) {
+    } else if (claimType === 'aggregation') {
       type = '[AGGREGATED]';
       aggregatedCount++;
-    } else {
-      // If it has no proof, no pointer, and no aggregation, it was source-backed (now resolved)
-      type = '[SOURCE-BACKED]';
-      sourceBackedCount++;
     }
 
-    const dataStr = typeof claim.data === 'string'
-      ? `pointer: ${claim.data}`
-      : `value: ${claim.data.value.toLocaleString()} ${claim.data.unit}`;
+    let dataStr = '';
+    if (claim.claimType === 'source-backed') {
+      dataStr = `pointer: ${claim.pointer}`;
+      if (claim.resolvedValue !== undefined) {
+        dataStr += ` (resolved: ${claim.resolvedValue})`;
+      }
+    } else if (claim.claimType === 'aggregation') {
+      if (claim.resolvedValue !== undefined) {
+        dataStr = `resolved value: ${claim.resolvedValue.toLocaleString()}`;
+      } else {
+        dataStr = `value: pending resolution`;
+      }
+    } else if (claim.data) {
+      if (claim.dataType === 'numeric' && 'unit' in claim.data) {
+        dataStr = `value: ${claim.data.value.toLocaleString()} ${claim.data.unit}`;
+      } else {
+        dataStr = `value: ${claim.data.value}`;
+      }
+    }
 
     console.log();
     console.log(`${type} ${claim.id}`);
     console.log(`  ${dataStr}`);
-    if (claim.aggregation) {
+    if (claim.dataType === 'numeric' && 'aggregation' in claim && claim.aggregation) {
       console.log(`  Aggregation: ${formatAggregation(claim.aggregation)}`);
     }
-    if (claim.proof) {
+    if (claim.claimType === 'inline' && 'proof' in claim) {
       console.log(
-        `  Proof: ${claim.proof.trustModel}/${claim.proof.mechanism}`
+        `  Proof: ${(claim as any).proof.trustModel}/${(claim as any).proof.mechanism}`
       );
     }
   }
@@ -362,8 +381,6 @@ async function main() {
 
   // Export the attestation
   const outputPath = 'examples/output/attestation.json';
-  const fs = await import('fs/promises');
-  await fs.mkdir('examples/output', { recursive: true });
   await attestation.exportToFile(outputPath);
   console.log(`✅ Attestation exported to: ${outputPath}`);
   console.log();

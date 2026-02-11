@@ -78,6 +78,3 @@ export type { VerifyAttestationOptions, VlayerCredentials, ProofVerifierFn } fro
 // HTTP client interface (for custom implementations, e.g. CRE)
 export { FetchHttpClient, assertHexString, isHexString } from './types/common.js';
 export type { HttpClient, HttpResponse } from './types/common.js';
-
-// Exchange integrations are available via the '/exchanges' subpath export
-// to keep them tree-shakeable for consumers who don't need them.

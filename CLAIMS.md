@@ -1,14 +1,14 @@
-# GPOR Claims, Aggregations, and Proofs
+# SAVE Claims, Aggregations, and Proofs
 
-This document explains the three core concepts in GPOR attestations: **Claims**, **Aggregations**, and **Proofs**.
+This document explains the three core concepts in SAVE attestations: **Claims**, **Aggregations**, and **Proofs**.
 
 ## Table of Contents
 
 - [Overview](#overview)
 - [Claims](#claims)
-  - [Numeric Claims](#numeric-claims)
-  - [Three Types of Claims](#three-types-of-claims)
-- [DataSources](#datasources)
+  - [Data Types](#data-types)
+  - [Three Claim Types](#three-claim-types)
+- [Object Claims](#object-claims)
 - [Aggregations](#aggregations)
 - [Proofs](#proofs)
 - [Complete Examples](#complete-examples)
@@ -17,68 +17,75 @@ This document explains the three core concepts in GPOR attestations: **Claims**,
 
 ## Overview
 
-A GPOR attestation is a cryptographically signed document containing:
+A SAVE attestation is a cryptographically signed document containing:
 - **Claims**: Assertions about verifiable facts (e.g., "balance is 500,000 USD")
 - **Proofs**: Evidence backing each claim
 - **Aggregations**: Functions that compute claim values from other claims
+
+Every claim has two discriminant fields:
+- **`claimType`**: How the claim is proven/computed (`inline`, `source-backed`, or `aggregation`)
+- **`dataType`**: What kind of data it holds (`numeric`, `string`, or `object`)
 
 ---
 
 ## Claims
 
-A **claim** is a standardized assertion about a verifiable fact. Currently, GPOR supports **numeric claims** (quantitative assertions with value + unit).
+A **claim** is a standardized assertion about a verifiable fact.
 
-### Numeric Claims
+### Data Types
 
-All numeric claims have this base structure:
-
-```json
-{
-  "id": "unique_claim_id",
-  "type": "numeric",
-  "data": { ... },  // or pointer string
-  "timestamp": "2025-11-14T12:00:00Z",
-  "description": "Human-readable description"
-}
-```
-
-The `data` field contains either:
-- **Inline data** (`{ value, unit, asset? }`) for inline or aggregated claims
-- **Pointer string** (`"claimId#/json/pointer"`) for source-backed claims
+| `dataType` | Description | Supported `claimType` values |
+|------------|-------------|------------------------------|
+| `numeric` | Quantitative assertion (value + unit) | `inline`, `source-backed`, `aggregation` |
+| `string` | Textual assertion with optional equality check | `inline`, `source-backed` |
+| `object` | Proven data container (JSON or structured text) | `inline` only |
 
 ---
 
-### Three Types of Claims
+### Three Claim Types
 
-GPOR supports three types of claims, distinguished by **how they're proven/computed**:
+#### 1. Inline Claims (`claimType: "inline"`)
 
-#### 1. Inline Claims (predefined structure + proof)
+Self-contained claims with data and an attached proof. The attestor controls the structure.
 
-These are self-contained claims with a predefined structure (e.g., numeric claims) that contain both the data and an external proof (signature, zk_proof, etc.). The attestor can enforce the structure.
-
-**Structure:**
+**Inline numeric claim:**
 ```json
 {
-  "id": "manual_liability",
-  "type": "numeric",
+  "id": "onchain_asset",
+  "claimType": "inline",
+  "dataType": "numeric",
   "data": {
-    "value": 200000,
+    "value": 800000,
     "unit": "USD",
     "asset": {
       "address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
       "chainId": 1
     }
   },
-  "timestamp": "2025-11-14T12:00:00Z",
-  "description": "Manually attested liability",
   "proof": {
     "trustModel": "reputational",
     "mechanism": "signature",
     "algorithm": "ECDSA_secp256k1",
     "signerPublicKey": "0x...",
-    "signerIdentity": "Auditor Inc",
+    "signerIdentity": "Custodian Inc",
     "signature": "0x..."
-  }
+  },
+  "description": "On-chain asset holdings"
+}
+```
+
+**Inline string claim:**
+```json
+{
+  "id": "wallet_label",
+  "claimType": "inline",
+  "dataType": "string",
+  "data": {
+    "value": "treasury-multisig"
+  },
+  "expectedValue": "treasury-multisig",
+  "proof": { ... },
+  "description": "Wallet label"
 }
 ```
 
@@ -89,18 +96,19 @@ These are self-contained claims with a predefined structure (e.g., numeric claim
 
 ---
 
-#### 2. Source-Backed Claims (pointer to object claim)
+#### 2. Source-Backed Claims (`claimType: "source-backed"`)
 
-These claims reference data in an **object claim** via a pointer. Many different source-backed claims can reference the same object. The proof comes from the object claim, not the individual numeric claim.
+These claims reference data in an **object claim** via a pointer. The proof comes from the object claim, not the individual claim.
 
 **Structure:**
 ```json
 {
-  "id": "cex_assets",
-  "type": "numeric",
-  "data": "cex_snapshot_001#/accounts/0/balance",
-  "timestamp": "2025-11-14T12:00:00Z",
-  "description": "CEX balance from snapshot"
+  "id": "cex_asset",
+  "claimType": "source-backed",
+  "dataType": "numeric",
+  "pointer": "cex_snapshot_001#/accounts/0/balances/assets",
+  "resolvedValue": 500000,
+  "description": "CEX asset holdings from snapshot"
 }
 ```
 
@@ -108,6 +116,12 @@ These claims reference data in an **object claim** via a pointer. Many different
 - `claimId`: ID of the object claim in the attestation's `claims` array
 - `#`: Separator (URI fragment syntax)
 - `/json/pointer/path`: JSON Pointer (RFC 6901) path into the object claim's `data`
+
+Additional pointer formats for structured-text object claims:
+- Line: `claimId#line:5`
+- Character range: `claimId#char:10-20`
+- Line range: `claimId#lines:1-7`
+- Mixed (JSON field containing structured text): `claimId#/field#line:5`
 
 **Example pointer resolution:**
 
@@ -118,14 +132,16 @@ Given object claim:
   "data": {
     "accounts": [
       {
-        "balance": { "value": 500000, "unit": "USD" }
+        "balances": {
+          "assets": { "value": 500000, "unit": "USD" }
+        }
       }
     ]
   }
 }
 ```
 
-Pointer `"cex_snapshot_001#/accounts/0/balance"` resolves to:
+Pointer `"cex_snapshot_001#/accounts/0/balances/assets"` resolves to:
 ```json
 { "value": 500000, "unit": "USD" }
 ```
@@ -137,34 +153,29 @@ Pointer `"cex_snapshot_001#/accounts/0/balance"` resolves to:
 
 ---
 
-#### 3. Aggregated Claims (computed from other claims)
+#### 3. Aggregated Claims (`claimType: "aggregation"`)
 
-These claims compute their value from other claims using aggregation functions. They can combine inline and source-backed claims.
+These claims compute their value from other claims using aggregation functions. The `resolvedValue` stores the computed result.
 
 **Structure:**
 ```json
 {
   "id": "net_position",
-  "type": "numeric",
-  "data": {
-    "value": 300000,
-    "unit": "USD"
-  },
-  "timestamp": "2025-11-14T12:00:00Z",
-  "description": "Net position (assets - liabilities)",
+  "claimType": "aggregation",
+  "dataType": "numeric",
   "aggregation": {
     "function": "subtract",
     "operands": ["total_assets", "total_liabilities"]
-  }
+  },
+  "resolvedValue": 300000,
+  "description": "Net position (assets - liabilities)"
 }
 ```
 
 **Verification rules:**
-- Resolve all operand claims
-- Check all operands have the same `unit` as declared in `data.unit`
-- If `asset` is present, all operands must have the same `asset` (or none)
-- Compute `data.value` using the aggregation function
-- Verify computed value matches the declared `data.value`
+- Resolve all operand claims (recursively for nested aggregations)
+- Compute `resolvedValue` using the aggregation function
+- Verify computed value matches the declared `resolvedValue`
 
 **Use cases:**
 - Computing totals, nets, ratios from inline and source-backed claims
@@ -173,58 +184,61 @@ These claims compute their value from other claims using aggregation functions. 
 
 ---
 
-## Object Claims (Type: "object")
+## Object Claims (`dataType: "object"`)
 
 **Object claims** are proven data containers that other claims can reference. They allow you to:
 - Share a single proof across many values
-- Store complex structured data (JSON)
+- Store complex structured data (JSON or structured text)
 - Reference external payloads (emails, API responses, snapshots)
 
-**Key constraint:** Object claims are ALWAYS leaf nodes - they cannot contain pointers or aggregations.
+**Key constraint:** Object claims are ALWAYS leaf nodes — they are always `claimType: "inline"` and cannot contain pointers or aggregations.
 
 ### Object Claim Structure
 
 ```json
 {
   "id": "cex_snapshot_001",
-  "type": "object",
+  "claimType": "inline",
+  "dataType": "object",
+  "format": "json",
   "data": {
     "accounts": [
       {
-        "id": "acct_1",
-        "balance": {
-          "value": 500000,
-          "unit": "USD"
+        "id": "protocol_account",
+        "balances": {
+          "assets": { "value": 500000, "unit": "USD" },
+          "liabilities": { "value": 100000, "unit": "USD" }
         }
       }
-    ]
+    ],
+    "timestamp": "2025-11-14T12:00:00Z",
+    "provider": "ExampleCEX"
   },
-  "schemaId": "https://schemas.gpor.xyz/cex-snapshot-v1.json",
-  "schemaHash": "0xabc123...",
-  "timestamp": "2025-11-14T12:00:00Z",
-  "description": "CEX balance snapshot",
   "proof": {
-    "trustModel": "computation",
-    "mechanism": "cre_workflow",
-    "workflowId": "...",
-    "executionAttestation": "0x..."
-  }
+    "trustModel": "reputational",
+    "mechanism": "signature",
+    "algorithm": "ECDSA_secp256k1",
+    "signerPublicKey": "0x...",
+    "signerIdentity": "CEX Custodian - ExampleCEX Attestation Service",
+    "signature": "0x..."
+  },
+  "description": "CEX balance snapshot verified by custodian"
 }
 ```
 
-### Schema and Validation
+### Data Formats
 
-TODO implement `schemaId` and `schemaHash` verification.
+Object claims support two formats via the `format` field:
 
-- **`data`**: Arbitrary JSON payload
-  - Structure defined by `schemaId`
-  - Stored as-is (no normalization)
-  - Can contain nested objects, arrays, etc.
+| Format | `data` type | Description |
+|--------|------------|-------------|
+| `json` | `Record<string, unknown>` | Arbitrary JSON payload |
+| `structured-text` | `string` | Plain text addressable by line/char pointers |
 
 ### DataSource vs Inline Claims
 
-| Aspect | DataSource + Claims | Inline Claims |
-|--------|-------------------|---------------|
+| Aspect | Object + Source-Backed | Inline Claims |
+|--------|------------------------|---------------|
 | **Proof overhead** | One proof, many claims | One proof per claim |
 | **Duplication** | No duplication | May duplicate units/metadata |
 | **Flexibility** | Complex structures, pointers | Simple, self-contained |
@@ -248,14 +262,10 @@ Adds multiple operands together.
 }
 ```
 
-**Requirements:**
-- All operands must have the same `unit`
-- Result inherits the unit
-
 ---
 
 #### `subtract`
-Subtracts one operand from another.
+Subtracts subsequent operands from the first. Computes: `operand1 - operand2 - operand3 - ...`
 
 ```json
 {
@@ -264,35 +274,27 @@ Subtracts one operand from another.
 }
 ```
 
-**Requirements:**
-- Exactly 2 operands
-- Both must have the same `unit`
-- Result inherits the unit
-
 ---
 
 #### Nested Aggregations
 
-Aggregations can reference other aggregated claims, creating a Directed Acyclic Graph (DAG):
+Operands can be either claim IDs (strings) or nested aggregation expressions:
 
 ```json
 {
   "function": "sum",
   "operands": [
+    "direct_claim",
     {
       "function": "subtract",
       "operands": ["onchain_assets", "onchain_liabilities"]
-    },
-    {
-      "function": "subtract",
-      "operands": ["cex_assets", "cex_liabilities"]
     }
   ]
 }
 ```
 
 **Verification:**
-- GPOR resolves the DAG in topological order
+- SAVE resolves the DAG in topological order
 - Detects and rejects cycles
 - Ensures all dependencies are resolved before computing a value
 
@@ -300,14 +302,12 @@ Aggregations can reference other aggregated claims, creating a Directed Acyclic 
 
 ## Proofs
 
-Proofs provide evidence that a claim is valid. GPOR organizes proofs using a **dual taxonomy**:
+Proofs provide evidence that a claim is valid. SAVE organizes proofs using a **dual taxonomy**:
 
 ### Trust Model + Mechanism
 
 - **Trust model** (`trustModel`): What you ultimately trust for correctness
 - **Mechanism** (`mechanism`): How the claim is evidenced/verified
-
-Trust models and mechanisms are composed together. The trust model is informational, but should make sense with respect to the mechanism, whereas the actual mechanism used implies different proof fields that must match the indicated mechanism. 
 
 ### Trust Models
 
@@ -317,29 +317,17 @@ Trust models and mechanisms are composed together. The trust model is informatio
 | **mathematical** | Mathematical verification |
 | **computation** | An execution environment or process |
 
-### Mechanisms
+### Implemented Mechanisms
 
-Mechanisms describe **how** a claim is evidenced or verified, independent of what you ultimately trust.
-
-| Mechanism | Description |
-|-----------|-------------|
-| **signature** | Cryptographic signatures (ECDSA, Ed25519, BLS) |
-| **multisig** | Threshold signatures from multiple parties |
-| **api** | Data retrieved from an API endpoint |
-| **document** | Certified or signed documents |
-| **zk_proof** | Zero-knowledge proofs (Groth16, PLONK, STARKs) |
-| **merkle_inclusion** | Merkle tree inclusion proofs |
-| **state_proof** | Blockchain state/storage proofs |
-| **range_proof** | Range proofs (Bulletproofs) for confidential values |
-| **tee** | Trusted Execution Environment attestations (SGX, Nitro, SEV) |
-| **cre_workflow** | Confidential Reproducible Execution workflow receipts |
-| **on_chain** | Smart contract execution with blockchain consensus |
+| Mechanism | Trust Model | Description |
+|-----------|-------------|-------------|
+| **signature** | reputational | ECDSA signature from a trusted party |
+| **zk_tls_notary** | mathematical | ZK-TLS Notary proof of web data (via Vlayer) |
+| **cre_consensus** | computation | Chainlink Runtime Environment consensus |
 
 ### Proof Structure Examples
 
-Proofs combine a `trustModel` (what you trust) with a `mechanism` (how it's verified):
-
-#### Example 1: Signature + Reputational Trust
+#### Signature (reputational)
 ```json
 {
   "trustModel": "reputational",
@@ -347,43 +335,46 @@ Proofs combine a `trustModel` (what you trust) with a `mechanism` (how it's veri
   "algorithm": "ECDSA_secp256k1",
   "signerPublicKey": "0x...",
   "signerIdentity": "Custodian Inc",
-  "publicKeySource": "https://custodian.example/.well-known/gpor-keys.json",
+  "publicKeySource": "https://custodian.example/.well-known/save-keys.json",
   "signature": "0x..."
 }
 ```
 *Trust assumption: The identity "Custodian Inc" is honest and accurate.*
 
-#### Example 2: ZK Proof + Mathematical Trust
+#### ZK-TLS Notary (mathematical)
 ```json
 {
   "trustModel": "mathematical",
-  "mechanism": "zk_proof",
-  "proofSystem": "Groth16",
-  "verifierContract": "0x...",
-  "verifierChainId": 1,
-  "proofBytes": "0x...",
-  "publicInputs": "0x..."
+  "mechanism": "zk_tls_notary",
+  "platform": "vlayer",
+  "proof": {
+    "data": "...",
+    "version": "...",
+    "meta": {
+      "notaryUrl": "https://notary.vlayer.xyz"
+    }
+  },
+  "verificationEndpoint": "https://web-prover.vlayer.xyz/api/v1/verify",
+  "serverDomain": "mail.google.com",
+  "notaryKeyFingerprint": "0x..."
 }
 ```
-*Trust assumption: The mathematics of the proof system are sound.*
+*Trust assumption: The ZK proof system and TLS notary are cryptographically sound.*
 
-#### Example 3: CRE Workflow + Computation Trust
+#### CRE Consensus (computation)
 ```json
 {
   "trustModel": "computation",
-  "mechanism": "cre_workflow",
-  "workflowId": "00057ba9...",
-  "executionAttestation": "0x...",
-  "workflowSource": "https://github.com/org/workflows/blob/v1.0.0/balance.yaml"
+  "mechanism": "cre_consensus"
 }
 ```
-*Trust assumption: The execution environment correctly ran the workflow.*
+*Trust assumption: The Chainlink DON nodes correctly executed the workflow and reached consensus.*
 
 ---
 
 ## Complete Examples
 
-### Example 1: Simple Proof-Backed Claims
+### Example 1: Simple Inline Claim
 
 ```json
 {
@@ -391,7 +382,8 @@ Proofs combine a `trustModel` (what you trust) with a `mechanism` (how it's veri
   "claims": [
     {
       "id": "eth_balance",
-      "type": "numeric",
+      "claimType": "inline",
+      "dataType": "numeric",
       "data": {
         "value": 600000,
         "unit": "USDC",
@@ -400,13 +392,15 @@ Proofs combine a `trustModel` (what you trust) with a `mechanism` (how it's veri
           "chainId": 1
         }
       },
-      "timestamp": "2025-11-14T12:00:00Z",
       "proof": {
         "trustModel": "reputational",
         "mechanism": "signature",
+        "algorithm": "ECDSA_secp256k1",
+        "signerPublicKey": "0x...",
         "signerIdentity": "Custodian A",
-        ...
-      }
+        "signature": "0x..."
+      },
+      "description": "On-chain USDC balance"
     }
   ],
   "signature": { ... }
@@ -415,7 +409,7 @@ Proofs combine a `trustModel` (what you trust) with a `mechanism` (how it's veri
 
 ---
 
-### Example 2: Object Claim with Multiple References
+### Example 2: Object Claim with Source-Backed References
 
 ```json
 {
@@ -423,49 +417,51 @@ Proofs combine a `trustModel` (what you trust) with a `mechanism` (how it's veri
   "claims": [
     {
       "id": "cex_snapshot",
-      "type": "object",
+      "claimType": "inline",
+      "dataType": "object",
+      "format": "json",
       "data": {
         "accounts": [
           {
-            "assets": { "value": 500000, "unit": "USD" },
-            "liabilities": { "value": 100000, "unit": "USD" }
+            "balances": {
+              "assets": { "value": 500000, "unit": "USD" },
+              "liabilities": { "value": 100000, "unit": "USD" }
+            }
           }
         ]
       },
-      "schemaId": "https://schemas.gpor.xyz/cex-snapshot-v1",
-      "schemaHash": "0xabc123...",
-      "timestamp": "2025-11-14T12:00:00Z",
-      "description": "CEX balance snapshot",
       "proof": {
         "trustModel": "computation",
-        "mechanism": "cre_workflow",
-        ...
-      }
+        "mechanism": "cre_consensus"
+      },
+      "description": "CEX balance snapshot"
     },
     {
       "id": "cex_assets",
-      "type": "numeric",
-      "data": "cex_snapshot#/accounts/0/assets",
-      "timestamp": "2025-11-14T12:00:00Z"
+      "claimType": "source-backed",
+      "dataType": "numeric",
+      "pointer": "cex_snapshot#/accounts/0/balances/assets",
+      "resolvedValue": 500000,
+      "description": "CEX asset holdings"
     },
     {
       "id": "cex_liabilities",
-      "type": "numeric",
-      "data": "cex_snapshot#/accounts/0/liabilities",
-      "timestamp": "2025-11-14T12:00:00Z"
+      "claimType": "source-backed",
+      "dataType": "numeric",
+      "pointer": "cex_snapshot#/accounts/0/balances/liabilities",
+      "resolvedValue": 100000,
+      "description": "CEX liabilities"
     },
     {
       "id": "cex_net",
-      "type": "numeric",
-      "data": {
-        "value": 400000,
-        "unit": "USD"
-      },
-      "timestamp": "2025-11-14T12:00:00Z",
+      "claimType": "aggregation",
+      "dataType": "numeric",
       "aggregation": {
         "function": "subtract",
         "operands": ["cex_assets", "cex_liabilities"]
-      }
+      },
+      "resolvedValue": 400000,
+      "description": "Net CEX position"
     }
   ],
   "signature": { ... }
@@ -482,54 +478,64 @@ Proofs combine a `trustModel` (what you trust) with a `mechanism` (how it's veri
   "claims": [
     {
       "id": "onchain_assets",
-      "type": "numeric",
+      "claimType": "inline",
+      "dataType": "numeric",
       "data": { "value": 800000, "unit": "USD" },
       "proof": { ... }
     },
     {
       "id": "onchain_liabilities",
-      "type": "numeric",
+      "claimType": "inline",
+      "dataType": "numeric",
       "data": { "value": 200000, "unit": "USD" },
       "proof": { ... }
     },
     {
       "id": "cex_assets",
-      "type": "numeric",
+      "claimType": "inline",
+      "dataType": "numeric",
       "data": { "value": 500000, "unit": "USD" },
       "proof": { ... }
     },
     {
       "id": "cex_liabilities",
-      "type": "numeric",
+      "claimType": "inline",
+      "dataType": "numeric",
       "data": { "value": 100000, "unit": "USD" },
       "proof": { ... }
     },
     {
       "id": "onchain_net",
-      "type": "numeric",
-      "data": { "value": 600000, "unit": "USD" },
+      "claimType": "aggregation",
+      "dataType": "numeric",
       "aggregation": {
         "function": "subtract",
         "operands": ["onchain_assets", "onchain_liabilities"]
-      }
+      },
+      "resolvedValue": 600000,
+      "description": "Net on-chain position"
     },
     {
       "id": "cex_net",
-      "type": "numeric",
-      "data": { "value": 400000, "unit": "USD" },
+      "claimType": "aggregation",
+      "dataType": "numeric",
       "aggregation": {
         "function": "subtract",
         "operands": ["cex_assets", "cex_liabilities"]
-      }
+      },
+      "resolvedValue": 400000,
+      "description": "Net CEX position"
     },
     {
       "id": "total_net_position",
-      "type": "numeric",
-      "data": { "value": 1000000, "unit": "USD" },
+      "claimType": "aggregation",
+      "dataType": "numeric",
       "aggregation": {
         "function": "sum",
         "operands": ["onchain_net", "cex_net"]
-      }
+      },
+      "resolvedValue": 1000000,
+      "description": "Total net position across all sources"
     }
   ],
   "signature": { ... }
@@ -540,10 +546,10 @@ Proofs combine a `trustModel` (what you trust) with a `mechanism` (how it's veri
 ```
 onchain_assets ─┐
                 ├─> onchain_net ─┐
-onchain_liabs  ─┘                 │
-                                  ├─> total_net_position
-cex_assets ─────┐                 │
-                ├─> cex_net ──────┘
+onchain_liabs  ─┘                │
+                                 ├─> total_net_position
+cex_assets ─────┐                │
+                ├─> cex_net ─────┘
 cex_liabs ──────┘
 ```
 
@@ -573,10 +579,16 @@ cex_liabs ──────┘
 
 ## Future Extensions
 
-GPOR is designed to be extensible. Planned claim types:
+SAVE is designed to be extensible. Planned additions:
 
-- **`boolean`**: True/false assertions (e.g., compliance checks)
-- **`string`**: Text/identifier claims
-- **`address`**: Wallet/contract references
+**Additional proof mechanisms** (type definitions exist but are not yet fully implemented):
+- `multisig`: Threshold signatures from multiple parties
+- `oracle`: Oracle-provided data
+- `api`: Data retrieved from an API endpoint
+- `document`: Certified or signed documents
+
+**Additional data types:**
+- `boolean`: True/false assertions (e.g., compliance checks)
+- `address`: Wallet/contract references
 
 All follow the same three-type pattern: inline, source-backed, or aggregated.

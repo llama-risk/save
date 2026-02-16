@@ -251,6 +251,7 @@ describe('cli/verify - main integration', () => {
     const proof = signClaim(content, custodianKeys.privateKey, { signerIdentity: 'custodian' });
     return new AttestationBuilder({
       issuer: { identity: '0x1234', name: 'TestIssuer' },
+      createdAt: new Date().toISOString(),
     })
       .addClaim(NumericClaim.inline({ claim: content, proof }))
       .sign(issuerKeys.privateKey);
@@ -275,6 +276,7 @@ describe('cli/verify - main integration', () => {
       const verifierKeys = generateKeyPair();
       const verification = await verifyAttestation(attestationData, {
         verifier: { name: 'Test Verifier', publicKey: verifierKeys.publicKey, identity: '0xTest' },
+        verifiedAt: new Date().toISOString(),
         signingKey: verifierKeys.privateKey,
       });
 

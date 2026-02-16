@@ -115,6 +115,7 @@ async function main() {
 
     const verification = await verifyAttestation(attestation, {
       verifier,
+      verifiedAt: new Date().toISOString(),
       signingKey: verifierPrivateKey as HexString,
       vlayerCredentials: options.vlayerClientId && options.vlayerAuthToken
         ? { clientId: options.vlayerClientId, authToken: options.vlayerAuthToken }

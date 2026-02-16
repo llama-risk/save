@@ -3,6 +3,7 @@
  */
 
 import type { VerificationData } from '../types/index.js';
+import { sortObjectKeys } from '../utils/sort.js';
 
 /**
  * Base58 alphabet for IPFS CIDs
@@ -105,7 +106,7 @@ export async function pushToIpfs(
   username?: string,
   password?: string
 ): Promise<string> {
-  const jsonString = JSON.stringify(verification, null, 2);
+  const jsonString = JSON.stringify(sortObjectKeys(verification), null, 2);
   
   // Create multipart/form-data body
   const boundary = `----WebKitFormBoundary${Math.random().toString(36).substring(2)}`;

@@ -26,6 +26,7 @@ describe('attestation/builder', () => {
     it('builds and signs an attestation with inline claims', () => {
       const attestation = new AttestationBuilder({
         issuer: { identity: '0x1234', name: 'TestIssuer' },
+        createdAt: new Date().toISOString(),
         expiresAt: new Date(Date.now() + 86400000).toISOString(),
       })
         .addClaim(makeInlineClaim('a', 100))
@@ -43,6 +44,7 @@ describe('attestation/builder', () => {
     it('resolves aggregation claims during build', () => {
       const attestation = new AttestationBuilder({
         issuer: { identity: '0x1234', name: 'Issuer' },
+        createdAt: new Date().toISOString(),
       })
         .addClaim(makeInlineClaim('assets', 1000))
         .addClaim(makeInlineClaim('liabilities', 300))
@@ -61,6 +63,7 @@ describe('attestation/builder', () => {
       };
       const attestation = new AttestationBuilder({
         issuer: { identity: '0x1234', name: 'Issuer' },
+        createdAt: new Date().toISOString(),
       })
         .addClaim(new ObjectClaim({
           id: 'snapshot',
@@ -76,7 +79,7 @@ describe('attestation/builder', () => {
 
     it('throws when signing empty attestation', () => {
       expect(() =>
-        new AttestationBuilder({ issuer: { identity: '0x1234', name: 'Issuer' } })
+        new AttestationBuilder({ issuer: { identity: '0x1234', name: 'Issuer' }, createdAt: new Date().toISOString() })
           .sign(issuerKeys.privateKey)
       ).toThrow('at least one claim');
     });
@@ -84,6 +87,7 @@ describe('attestation/builder', () => {
     it('includes version and schema in metadata', () => {
       const attestation = new AttestationBuilder({
         issuer: { identity: '0x1234', name: 'Issuer' },
+        createdAt: new Date().toISOString(),
       })
         .addClaim(makeInlineClaim('a', 100))
         .sign(issuerKeys.privateKey);
@@ -96,6 +100,7 @@ describe('attestation/builder', () => {
     it('addClaims accepts array', () => {
       const attestation = new AttestationBuilder({
         issuer: { identity: '0x1234', name: 'Issuer' },
+        createdAt: new Date().toISOString(),
       })
         .addClaims([makeInlineClaim('a', 100), makeInlineClaim('b', 200)])
         .sign(issuerKeys.privateKey);
@@ -106,6 +111,7 @@ describe('attestation/builder', () => {
     it('produces a valid signature', () => {
       const attestation = new AttestationBuilder({
         issuer: { identity: '0x1234', name: 'Issuer' },
+        createdAt: new Date().toISOString(),
       })
         .addClaim(makeInlineClaim('a', 100))
         .sign(issuerKeys.privateKey);
@@ -121,10 +127,105 @@ describe('attestation/builder', () => {
     });
   });
 
+  describe('determinism', () => {
+    const fixedTimestamp = '2025-01-15T12:00:00.000Z';
+
+    it('produces identical output given the same inputs', () => {
+      const a = new AttestationBuilder({
+        issuer: { identity: '0x1234', name: 'Issuer' },
+        createdAt: fixedTimestamp,
+      })
+        .addClaim(makeInlineClaim('x', 42))
+        .sign(issuerKeys.privateKey);
+
+      const b = new AttestationBuilder({
+        issuer: { identity: '0x1234', name: 'Issuer' },
+        createdAt: fixedTimestamp,
+      })
+        .addClaim(makeInlineClaim('x', 42))
+        .sign(issuerKeys.privateKey);
+
+      expect(a.toJSON()).toBe(b.toJSON());
+    });
+
+    it('produces identical attestationId from the same timestamp and claims', () => {
+      const a = new AttestationBuilder({
+        issuer: { identity: '0x1234', name: 'Issuer' },
+        createdAt: fixedTimestamp,
+      })
+        .addClaim(makeInlineClaim('a', 100))
+        .sign(issuerKeys.privateKey);
+
+      const b = new AttestationBuilder({
+        issuer: { identity: '0x1234', name: 'Issuer' },
+        createdAt: fixedTimestamp,
+      })
+        .addClaim(makeInlineClaim('a', 100))
+        .sign(issuerKeys.privateKey);
+
+      expect(a.id).toBe(b.id);
+    });
+
+    it('produces different attestationId when timestamp differs', () => {
+      const a = new AttestationBuilder({
+        issuer: { identity: '0x1234', name: 'Issuer' },
+        createdAt: '2025-01-15T12:00:00.000Z',
+      })
+        .addClaim(makeInlineClaim('a', 100))
+        .sign(issuerKeys.privateKey);
+
+      const b = new AttestationBuilder({
+        issuer: { identity: '0x1234', name: 'Issuer' },
+        createdAt: '2025-01-15T13:00:00.000Z',
+      })
+        .addClaim(makeInlineClaim('a', 100))
+        .sign(issuerKeys.privateKey);
+
+      expect(a.id).not.toBe(b.id);
+    });
+
+    it('produces different attestationId when claims differ', () => {
+      const a = new AttestationBuilder({
+        issuer: { identity: '0x1234', name: 'Issuer' },
+        createdAt: fixedTimestamp,
+      })
+        .addClaim(makeInlineClaim('a', 100))
+        .sign(issuerKeys.privateKey);
+
+      const b = new AttestationBuilder({
+        issuer: { identity: '0x1234', name: 'Issuer' },
+        createdAt: fixedTimestamp,
+      })
+        .addClaim(makeInlineClaim('a', 999))
+        .sign(issuerKeys.privateKey);
+
+      expect(a.id).not.toBe(b.id);
+    });
+
+    it('produces identical signature for the same inputs', () => {
+      const build = () => new AttestationBuilder({
+        issuer: { identity: '0x1234', name: 'Issuer' },
+        createdAt: fixedTimestamp,
+        expiresAt: '2025-01-22T12:00:00.000Z',
+      })
+        .addClaim(makeInlineClaim('a', 100))
+        .addClaim(makeInlineClaim('b', 200))
+        .addClaim(NumericClaim.aggregated({ id: 'total', aggregation: sum('a', 'b') }))
+        .sign(issuerKeys.privateKey);
+
+      const a = build().toData();
+      const b = build().toData();
+
+      expect(a.signature.signature).toBe(b.signature.signature);
+      expect(a.signature.signedData).toBe(b.signature.signedData);
+    });
+  });
+
   describe('Attestation', () => {
     function buildAttestation() {
       return new AttestationBuilder({
         issuer: { identity: '0x1234', name: 'Issuer' },
+        createdAt: new Date().toISOString(),
         proofId: 'proof-123',
       })
         .addClaim(makeInlineClaim('a', 100))

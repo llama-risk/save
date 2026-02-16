@@ -45,6 +45,23 @@ export function randomUUID(): string {
 }
 
 /**
+ * Generate a deterministic UUID from a seed string.
+ * Hashes the seed with SHA-256 and formats the first 16 bytes as a UUID v5-style identifier.
+ * Identical seeds always produce identical UUIDs.
+ */
+export function deterministicId(seed: string): string {
+  const hash = sha256(new TextEncoder().encode(seed));
+  const bytes = hash.slice(0, 16);
+
+  // Set version (5) and variant bits for UUID format
+  bytes[6] = (bytes[6] & 0x0f) | 0x50; // Version 5
+  bytes[8] = (bytes[8] & 0x3f) | 0x80; // Variant 10
+
+  const hex = bytesToHex(bytes);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+/**
  * Generate a new ECDSA key pair
  * @returns Object with private key and public key in hex format
  */

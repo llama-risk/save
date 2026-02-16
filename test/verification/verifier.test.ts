@@ -19,6 +19,7 @@ const verifierOpts = {
     publicKey: verifierKeys.publicKey,
     name: 'Test Verifier',
   },
+  verifiedAt: new Date().toISOString(),
   signingKey: verifierKeys.privateKey,
 };
 
@@ -31,6 +32,7 @@ function makeInlineClaim(id: string, value: number, unit = 'USD') {
 function buildSignedAttestation(): AttestationData {
   return new AttestationBuilder({
     issuer: { identity: '0xIssuer', name: 'Test Issuer' },
+    createdAt: new Date().toISOString(),
   })
     .addClaim(makeInlineClaim('asset', 1000))
     .addClaim(makeInlineClaim('liability', 300))
@@ -109,6 +111,7 @@ describe('verification/verifier', () => {
 
       const attestation = new AttestationBuilder({
         issuer: { identity: '0x1234', name: 'Issuer' },
+        createdAt: new Date().toISOString(),
       })
         .addClaim(new ObjectClaim({ id: 'snap', data: snapData, proof: objProof }))
         .addClaim(NumericClaim.sourceBacked({
@@ -136,6 +139,7 @@ describe('verification/verifier', () => {
 
       const attestation = new AttestationBuilder({
         issuer: { identity: '0x1234', name: 'Issuer' },
+        createdAt: new Date().toISOString(),
       })
         .addClaim(new ObjectClaim({ id: 'email', data: objData, proof: objProof }))
         .addClaim(StringClaim.sourceBacked({
@@ -161,6 +165,7 @@ describe('verification/verifier', () => {
 
       const attestation = new AttestationBuilder({
         issuer: { identity: '0x1234', name: 'Issuer' },
+        createdAt: new Date().toISOString(),
       })
         .addClaim(new ObjectClaim({ id: 'email', data: objData, proof: objProof }))
         .addClaim(StringClaim.sourceBacked({
@@ -189,6 +194,76 @@ describe('verification/verifier', () => {
       expect(netOutcome?.status).toBe('Valid');
       // The verifier should have recomputed 1000 - 300 = 700
       expect((netOutcome?.evidence as any)?.computedValue).toBe(700);
+    });
+  });
+
+  describe('determinism', () => {
+    const fixedCreatedAt = '2025-01-15T12:00:00.000Z';
+    const fixedVerifiedAt = '2025-01-15T12:05:00.000Z';
+
+    function buildFixedAttestation(): AttestationData {
+      return new AttestationBuilder({
+        issuer: { identity: '0xIssuer', name: 'Test Issuer' },
+        createdAt: fixedCreatedAt,
+      })
+        .addClaim(makeInlineClaim('asset', 1000))
+        .addClaim(makeInlineClaim('liability', 300))
+        .addClaim(NumericClaim.aggregated({ id: 'net', aggregation: subtract('asset', 'liability') }))
+        .sign(issuerKeys.privateKey)
+        .toData();
+    }
+
+    const fixedVerifierOpts = {
+      verifier: {
+        identity: '0xVerifier',
+        publicKey: verifierKeys.publicKey,
+        name: 'Test Verifier',
+      },
+      verifiedAt: fixedVerifiedAt,
+      signingKey: verifierKeys.privateKey,
+    };
+
+    it('produces identical verification output given the same inputs', async () => {
+      const attestation = buildFixedAttestation();
+
+      const a = await verifyAttestation(attestation, fixedVerifierOpts);
+      const b = await verifyAttestation(attestation, fixedVerifierOpts);
+
+      expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+    });
+
+    it('produces identical verificationId from the same verifiedAt and attestationId', async () => {
+      const attestation = buildFixedAttestation();
+
+      const a = await verifyAttestation(attestation, fixedVerifierOpts);
+      const b = await verifyAttestation(attestation, fixedVerifierOpts);
+
+      expect(a.metadata.verificationId).toBe(b.metadata.verificationId);
+    });
+
+    it('produces different verificationId when verifiedAt differs', async () => {
+      const attestation = buildFixedAttestation();
+
+      const a = await verifyAttestation(attestation, {
+        ...fixedVerifierOpts,
+        verifiedAt: '2025-01-15T12:05:00.000Z',
+      });
+      const b = await verifyAttestation(attestation, {
+        ...fixedVerifierOpts,
+        verifiedAt: '2025-01-15T12:06:00.000Z',
+      });
+
+      expect(a.metadata.verificationId).not.toBe(b.metadata.verificationId);
+    });
+
+    it('produces identical signature for the same inputs', async () => {
+      const attestation = buildFixedAttestation();
+
+      const a = await verifyAttestation(attestation, fixedVerifierOpts);
+      const b = await verifyAttestation(attestation, fixedVerifierOpts);
+
+      expect(a.signature.signature).toBe(b.signature.signature);
+      expect(a.signature.signedData).toBe(b.signature.signedData);
     });
   });
 
@@ -224,6 +299,7 @@ describe('verification/verifier', () => {
 
       const attestation = new AttestationBuilder({
         issuer: { identity: '0x1234567890abcdef', name: 'Protocol X' },
+        createdAt: new Date().toISOString(),
       })
         .addClaim(cexObjectClaim)
         .addClaim(onchainAssetClaim)

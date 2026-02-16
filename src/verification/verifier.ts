@@ -32,7 +32,7 @@ import type {
   StructuredTextData,
   HttpClient,
 } from '../types/index.js';
-import { verify, hashObject, randomUUID } from '../crypto/ecdsa.js';
+import { verify, hashObject, deterministicId } from '../crypto/ecdsa.js';
 import { parseClaimPointer } from '../utils/pointer.js';
 import { isNumericClaim, isObjectClaim, isStringClaim, isInlineClaim, isSourceBackedClaim, isAggregatedClaim, canonicalizeClaimForSigning } from '../types/claim.js';
 import { isSignatureProof, isZkTlsNotaryProof, isCreConsensusProof } from '../types/proof.js';
@@ -53,6 +53,8 @@ export interface VlayerCredentials {
 export interface VerifyAttestationOptions {
   /** Information about the verifier performing this verification */
   verifier: VerifierInfo;
+  /** Verification timestamp (ISO 8601). Must be provided externally for deterministic output. */
+  verifiedAt: string;
   /** Private key to sign the verification (required) */
   signingKey: HexString;
   /** Custom HTTP client for proof verification (defaults to fetch-based client) */
@@ -127,11 +129,13 @@ export async function verifyAttestation(
     }));
 
   // Step 7: Generate verification metadata
+  const verificationId = deterministicId(options.verifiedAt + attestation.metadata.attestationId);
+
   const metadata: VerificationMetadata = {
     verifier: options.verifier,
-    verifiedAt: new Date().toISOString(),
+    verifiedAt: options.verifiedAt,
     attestationId: attestation.metadata.attestationId,
-    verificationId: randomUUID(),
+    verificationId,
     ...(attestation.metadata.proofId && { proofId: attestation.metadata.proofId as HexString }),
   };
 

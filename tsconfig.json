@@ -15,7 +15,7 @@
     "sourceMap": true,
     "resolveJsonModule": true
   },
-  "include": ["src/**/*", "exchanges"],
+  "include": ["src/**/*"],
   "exclude": ["node_modules", "dist", "examples"]
 }
 

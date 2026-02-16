@@ -271,6 +271,7 @@ async function main() {
       identity: '0x1234567890abcdef1234567890abcdef12345678',
       name: 'Protocol X',
     },
+    createdAt: new Date().toISOString(),
     publicKeySource: 'https://protocol-x.example/.well-known/save-keys.json',
     expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(), // 7 days
   })

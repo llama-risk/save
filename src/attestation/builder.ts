@@ -12,7 +12,7 @@ import type {
 import { assertHexString } from '../types/common.js';
 import { ClaimDAG } from '../dag/claim-dag.js';
 import { NumericClaim, ObjectClaim, StringClaim } from '../claims/index.js';
-import { sign, hashObject, getPublicKey, randomUUID } from '../crypto/ecdsa.js';
+import { sign, hashObject, getPublicKey, deterministicId, canonicalize } from '../crypto/ecdsa.js';
 import { SAVE_VERSION, SAVE_SCHEMA, checkAttestationVersion } from '../version.js';
 
 /** Supported claim types */
@@ -22,6 +22,8 @@ type Claim = NumericClaim | ObjectClaim | StringClaim;
 export interface AttestationBuilderOptions {
   /** Information about the issuer */
   issuer: Omit<Issuer, 'publicKey'>;
+  /** Creation timestamp (ISO 8601). Must be provided externally for deterministic output. */
+  createdAt: string;
   /** URL where the issuer's public key can be independently verified */
   publicKeySource?: string;
   /** Expiration timestamp */
@@ -43,6 +45,7 @@ export interface AttestationBuilderOptions {
  */
 export class AttestationBuilder {
   private readonly issuer: Omit<Issuer, 'publicKey'>;
+  private readonly createdAt: string;
   private readonly publicKeySource?: string;
   private readonly expiresAt?: string;
   private readonly proofId?: string;
@@ -50,6 +53,7 @@ export class AttestationBuilder {
 
   constructor(options: AttestationBuilderOptions) {
     this.issuer = options.issuer;
+    this.createdAt = options.createdAt;
     this.publicKeySource = options.publicKeySource;
     this.expiresAt = options.expiresAt;
     this.proofId = options.proofId;
@@ -97,8 +101,8 @@ export class AttestationBuilder {
       throw new Error('Attestation must contain at least one claim');
     }
 
-    const createdAt = new Date().toISOString();
-    const attestationId = randomUUID();
+    // Derive attestationId deterministically from createdAt + claims content
+    const attestationId = deterministicId(this.createdAt + canonicalize(claims));
 
     const unsigned: UnsignedAttestationData = {
       metadata: {
@@ -108,7 +112,7 @@ export class AttestationBuilder {
           ...this.issuer,
           publicKey: publicKey,
         },
-        createdAt: createdAt,
+        createdAt: this.createdAt,
         expiresAt: this.expiresAt,
         attestationId: attestationId,
         proofId: this.proofId,

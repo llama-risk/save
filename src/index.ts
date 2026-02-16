@@ -69,6 +69,7 @@ export {
   verify,
   hashObject,
   randomUUID,
+  deterministicId,
 } from './crypto/index.js';
 
 // Verification

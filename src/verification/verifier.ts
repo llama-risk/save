@@ -8,8 +8,10 @@
  * - Source-backed claim resolution
  */
 
-import { sign, getPublicKey } from '../crypto/ecdsa.js';
+import { sign } from '../crypto/ecdsa.js';
 import { checkAttestationVersion } from '../version.js';
+
+const NUMERIC_EPSILON = 1e-9;
 import type {
   AttestationData,
   ClaimData,
@@ -384,6 +386,16 @@ function verifySourceBackedNumericClaim(
   try {
     let resolvedValue = resolvePointer(sourceClaimData.data, jsonPath);
     
+    // Handle NumericData objects ({ value, unit })
+    if (typeof resolvedValue === 'object' && resolvedValue !== null) {
+      const obj = resolvedValue as Record<string, unknown>;
+      if (typeof obj.value === 'number') {
+        resolvedValue = obj.value;
+      } else {
+        throw new Error(`Resolved object does not contain a numeric 'value' field`);
+      }
+    }
+    
     // Convert strings to numbers if needed (e.g., "83235987")
     if (typeof resolvedValue === 'string') {
       const cleaned = resolvedValue.trim().replace(/,/g, '');
@@ -398,8 +410,8 @@ function verifySourceBackedNumericClaim(
       throw new Error(`Resolved value is not a number: ${typeof resolvedValue}`);
     }
     
-    // Cross-check against stored resolvedValue if present
-    if (claimData.resolvedValue !== undefined && Math.abs(resolvedValue - claimData.resolvedValue) > 0.01) {
+    // Cross-check against stored resolvedValue (strict equality — both come from the same pointer resolution)
+    if (claimData.resolvedValue !== undefined && resolvedValue !== claimData.resolvedValue) {
       return {
         claimId: claimData.id,
         claimType: claimData.claimType,
@@ -493,7 +505,7 @@ function verifyAggregatedNumericClaim(
     }
 
     const computedValue = executeNumericAggregation(claimData.aggregation, values);
-    const matches = Math.abs(computedValue - claimData.resolvedValue) < 0.01;
+    const matches = Math.abs(computedValue - claimData.resolvedValue) < NUMERIC_EPSILON;
 
     return {
       claimId: claimData.id,

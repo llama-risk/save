@@ -129,6 +129,33 @@ describe('verification/verifier', () => {
       expect(sbOutcome?.status).toBe('Valid');
     });
 
+    it('verifies source-backed numeric claim when pointer resolves to NumericData object', async () => {
+      const snapData = { balance: { value: 750, unit: 'USD' } };
+      const objProof = signClaim(
+        { id: 'snap2', claimType: 'inline' as const, dataType: 'object' as const, format: 'json' as const, data: snapData },
+        custodianKeys.privateKey,
+        { signerIdentity: 'custodian' }
+      );
+
+      const attestation = new AttestationBuilder({
+        issuer: { identity: '0x1234', name: 'Issuer' },
+        createdAt: new Date().toISOString(),
+      })
+        .addClaim(new ObjectClaim({ id: 'snap2', data: snapData, proof: objProof }))
+        .addClaim(NumericClaim.sourceBacked({
+          id: 'sb_obj',
+          dataPointer: 'snap2#/balance',
+          unit: 'USD',
+        }))
+        .sign(issuerKeys.privateKey)
+        .toData();
+
+      const result = await verifyAttestation(attestation, verifierOpts);
+      const sbOutcome = result.outcomes.find(o => o.claimId === 'sb_obj');
+      expect(sbOutcome?.status).toBe('Valid');
+      expect((sbOutcome?.evidence as any)?.resolvedValue).toBe(750);
+    });
+
     it('verifies source-backed string claims', async () => {
       const objData = { from: 'alice@example.com', subject: 'Report' };
       const objProof = signClaim(

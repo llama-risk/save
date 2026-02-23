@@ -68,7 +68,6 @@ export {
   sign,
   verify,
   hashObject,
-  randomUUID,
   deterministicId,
 } from './crypto/index.js';
 

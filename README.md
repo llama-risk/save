@@ -69,7 +69,7 @@ import {
   subtract,
   AttestationBuilder,
   generateKeyPair,
-} from '@gpor/save';
+} from '@save/core';
 
 // Generate keys (in production, use existing keys)
 const issuerKeys = generateKeyPair();
@@ -130,6 +130,7 @@ const attestation = new AttestationBuilder({
     identity: '0x1234...5678',
     name: 'Protocol X',
   },
+  createdAt: new Date().toISOString(),
   expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
 })
   .addClaim(cexObjectClaim)
@@ -291,6 +292,7 @@ const attestation = new AttestationBuilder({
     identity: '0x1234...5678',
     name: 'Protocol X',
   },
+  createdAt: new Date().toISOString(),
   publicKeySource: 'https://protocol.example/.well-known/gpor-keys.json',
   expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
 })
@@ -323,6 +325,7 @@ const verification = await verifyAttestation(attestationData, {
     publicKey: verifierPublicKey,
     identity: '0xVerifier...',
   },
+  verifiedAt: new Date().toISOString(),
   signingKey: verifierPrivateKey,
 });
 
@@ -415,9 +418,8 @@ npx save-verify attestation.json \
 ### DAG
 
 - `new ClaimDAG()` - Create a new claim dependency graph
-- `.addClaim(claim)` - Add a claim to the DAG
+- `.addClaim(claim)` - Add a claim to the DAG (resolves dependencies automatically)
 - `.getClaim(id)` - Get a claim by ID
-- `.resolveDependencies()` - Resolve all claim dependencies
 
 ### Cryptographic Utilities
 
@@ -427,13 +429,7 @@ npx save-verify attestation.json \
 - `verify(signature, data, publicKey)` - Verify a signature
 - `hashData(data)` - Hash data using SHA-256
 - `hashObject(obj)` - Hash a JSON object deterministically
-- `randomUUID()` - Generate a random UUID
-
-### Exchange Utilities
-
-- `Exchanges.Binance.parseAccountSnapshot(data)` - Parse Binance API snapshot
-- `Exchanges.Bybit.parseBybitTableToNav(table)` - Parse Bybit balance table
-- `Exchanges.Okx.parseOkxTableToNav(table)` - Parse OKX balance table
+- `deterministicId(seed)` - Generate a deterministic UUID from a seed string
 
 ## License
 

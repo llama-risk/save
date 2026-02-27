@@ -22,41 +22,6 @@ npm install @save/core
 
 Requires Node.js >= 18.0.0
 
-## Proof Taxonomy
-
-SAVE separates proof metadata into **two orthogonal dimensions**:
-
-- **Trust model (`trustModel`)**: what you ultimately trust for correctness
-- **Mechanism (`mechanism`)**: how the claim is evidenced or verified
-
-### Trust Models
-
-| Trust model | What you trust |
-|------------|----------------|
-| **reputational** | A specific identity's assertion |
-| **mathematical** | Mathematical verification |
-| **computation** | An execution environment or process |
-
-### Mechanisms
-
-Mechanisms are independent of trust models and describe how evidence is provided:
-
-| Mechanism | Description |
-|----------|-------------|
-| **signature** | Cryptographic signatures (ECDSA, Ed25519, BLS) |
-| **multisig** | Threshold signatures from multiple parties |
-| **api** | Data retrieved from an API endpoint |
-| **document** | Certified or signed documents |
-| **zk_proof** | Zero-knowledge proofs (Groth16, PLONK, STARKs) |
-| **merkle_inclusion** | Merkle tree inclusion proofs |
-| **state_proof** | Blockchain state/storage proofs |
-| **range_proof** | Range proofs for confidential values |
-| **tee** | Trusted Execution Environment attestations (SGX, Nitro, SEV) |
-| **cre_workflow** | Confidential Reproducible Execution workflows |
-| **on_chain** | Smart contract execution with blockchain consensus |
-
-Trust models and mechanisms are **composed together** in proofs. For example, a `signature` mechanism with `reputational` trust means trusting the signer's identity, while a `zk_proof` mechanism with `mathematical` trust means trusting the math.
-
 ## Quick Start
 
 ```typescript
@@ -431,6 +396,41 @@ npx save-verify attestation.json \
 - `hashObject(obj)` - Hash a JSON object deterministically
 - `deterministicId(seed)` - Generate a deterministic UUID from a seed string
 
+## Proof Taxonomy
+
+SAVE separates proof metadata into **two orthogonal dimensions**:
+
+- **Trust model (`trustModel`)**: what you ultimately trust for correctness. This is informative only and open to interpretation.
+- **Mechanism (`mechanism`)**: how the claim is evidenced or verified. This must match the provided proof structure.
+
+### Trust Models
+
+| Trust model | What you trust |
+|------------|----------------|
+| **reputational** | A specific identity's assertion (e.g. signature) |
+| **mathematical** | Mathematical verification (e.g. Merkle Proof) |
+| **computation** | An execution environment or process (TEE or other externally sourced reproducible computations) |
+
+### Mechanisms
+
+Mechanisms are independent of trust models and describe how evidence is provided:
+
+| Mechanism | Description | Status |
+|----------|-------------|--------|
+| **signature** | Cryptographic signatures — ECDSA secp256k1 supported; Ed25519 and BLS not yet implemented | Supported |
+| **multisig** | Threshold signatures from multiple parties | Planned |
+| **api** | Data retrieved from an API endpoint | Planned |
+| **document** | Certified or signed documents | Planned |
+| **zk_tls_notary** | ZK-TLS Notary proofs (cryptographic proof of web data via Vlayer) | Vlayer Supported |
+| **merkle_inclusion** | Merkle tree inclusion proofs | Planned |
+| **state_proof** | Blockchain state/storage proofs | Planned |
+| **range_proof** | Range proofs for confidential values | Planned |
+| **tee** | Trusted Execution Environment attestations (SGX, Nitro, SEV) | Planned |
+| **cre_consensus** | Chainlink CRE DON consensus workflows | Supported as runtime |
+| **on_chain** | Smart contract execution with blockchain consensus | Planned |
+
+Trust models and mechanisms are **composed together** in proofs. Not all combination of trust model and mechanisms make sense. For example, an `ECDSA signature` mechanism with `reputational` trust means trusting the signer's identity, while a `zk_proof` mechanism with `mathematical` trust means trusting the math. But a `computation` trust model with an `onchain` reference mechanism makes little sense. However whether or not this makes sense is not enforced by the framework.
+
 ## License
 
-MIT
+APACHE 2.0

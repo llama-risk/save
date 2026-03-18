@@ -96,7 +96,9 @@ export async function verifyZkTlsNotaryProof(
     }
 
     // Validate against expected data if provided
-    // Compare the full vlayer verification result structure
+    // Compare only the fields present in expectedData against the vlayer result.
+    // This ensures that non-deterministic provider metadata (e.g. traceId) that
+    // may be added to the response over time does not cause false verification failures.
     if (expectedData !== undefined) {
       // Create canonical JSON strings for comparison (sorted keys recursively)
       // This ensures field order doesn't affect the comparison
@@ -104,11 +106,11 @@ export async function verifyZkTlsNotaryProof(
         if (obj === null || obj === undefined || typeof obj !== 'object') {
           return obj;
         }
-        
+
         if (Array.isArray(obj)) {
           return obj.map(canonicalize);
         }
-        
+
         // Sort keys and recursively canonicalize values
         const sorted: any = {};
         for (const key of Object.keys(obj).sort()) {
@@ -116,11 +118,33 @@ export async function verifyZkTlsNotaryProof(
         }
         return sorted;
       };
-      
-      const canonicalResult = JSON.stringify(canonicalize(result));
+
+      // Project source object to only include keys present in the expected shape.
+      // Extra keys in the source (e.g. traceId) are dropped so they don't affect comparison.
+      const projectToExpectedKeys = (source: any, expected: any): any => {
+        if (expected === null || expected === undefined || typeof expected !== 'object') {
+          return source;
+        }
+        if (Array.isArray(expected)) {
+          if (!Array.isArray(source)) return source;
+          return source.map((item: any, i: number) =>
+            i < expected.length ? projectToExpectedKeys(item, expected[i]) : item
+          );
+        }
+        const projected: any = {};
+        for (const key of Object.keys(expected)) {
+          if (key in source) {
+            projected[key] = projectToExpectedKeys(source[key], expected[key]);
+          }
+        }
+        return projected;
+      };
+
+      const projectedResult = projectToExpectedKeys(result, expectedData);
+      const canonicalResult = JSON.stringify(canonicalize(projectedResult));
       const canonicalExpected = JSON.stringify(canonicalize(expectedData));
       const dataMatch = canonicalResult === canonicalExpected;
-      
+
       if (!dataMatch) {
         return {
           success: false,

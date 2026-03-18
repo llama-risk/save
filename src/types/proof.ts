@@ -94,7 +94,7 @@ export interface ZkTlsNotaryProofData {
   mechanism: 'zk_tls_notary';
   /** Platform that generated the proof (currently only 'vlayer' is supported) */
   platform: 'vlayer';
-  /** Vlayer raw proof data */
+  /** Vlayer raw proof data (may contain additional provider-specific fields) */
   proof: {
     /** The encoded proof data */
     data: string;
@@ -105,6 +105,8 @@ export interface ZkTlsNotaryProofData {
       /** Notary server URL that witnessed the TLS session */
       notaryUrl: string;
     };
+    /** Vlayer may return additional fields (e.g. traceId) that are preserved for proof replay */
+    [key: string]: unknown;
   };
   /** 
    * Vlayer verification endpoint URL

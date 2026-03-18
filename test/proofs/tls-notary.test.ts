@@ -121,5 +121,71 @@ describe('proofs/tls-notary', () => {
       expect(result.success).toBe(false);
       expect(result.error).toContain('does not match');
     });
+
+    it('succeeds when Vlayer response has extra fields not in expectedData', async () => {
+      const vlayerResponse = {
+        success: true,
+        serverDomain: 'example.com',
+        notaryKeyFingerprint: 'fingerprint',
+        response: { body: '{"data":"ok"}' },
+        traceId: 'abc123',
+      };
+
+      const mockClient: HttpClient = {
+        post: vi.fn().mockResolvedValue({
+          status: 200,
+          body: JSON.stringify(vlayerResponse),
+        }),
+      };
+
+      // expectedData is the same but without traceId
+      const expectedData = {
+        success: true,
+        serverDomain: 'example.com',
+        notaryKeyFingerprint: 'fingerprint',
+        response: { body: '{"data":"ok"}' },
+      };
+
+      const result = await verifyZkTlsNotaryProof(
+        proof,
+        expectedData,
+        { clientId: 'c', authToken: 't', httpClient: mockClient },
+      );
+
+      expect(result.success).toBe(true);
+    });
+
+    it('fails when matching fields differ despite extra fields being present', async () => {
+      const vlayerResponse = {
+        success: true,
+        serverDomain: 'wrong.com',
+        notaryKeyFingerprint: 'fingerprint',
+        response: { body: '{"data":"ok"}' },
+        traceId: 'abc123',
+      };
+
+      const mockClient: HttpClient = {
+        post: vi.fn().mockResolvedValue({
+          status: 200,
+          body: JSON.stringify(vlayerResponse),
+        }),
+      };
+
+      const expectedData = {
+        success: true,
+        serverDomain: 'example.com',
+        notaryKeyFingerprint: 'fingerprint',
+        response: { body: '{"data":"ok"}' },
+      };
+
+      const result = await verifyZkTlsNotaryProof(
+        proof,
+        expectedData,
+        { clientId: 'c', authToken: 't', httpClient: mockClient },
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('does not match');
+    });
   });
 });
